@@ -1,0 +1,2748 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>スワイプボウリング</title>
+<meta name="description" content="スマホで遊べる3Dボウリング。指で引いて振る・スワイプで投げる、逆回転、ボール内部の芯を設計する工房、レーンにワックスを塗る遊び、ボールの着せ替え、スコア演出つき。">
+<meta name="theme-color" content="#0d1222">
+<meta property="og:type" content="website">
+<meta property="og:title" content="スワイプボウリング">
+<meta property="og:description" content="スマホで遊べる3Dボウリング。指で引いて振る・スワイプで投げる、逆回転、ボール内部の芯を設計する工房、レーンにワックスを塗る遊び、ボールの着せ替え、スコア演出つき。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1222'/%3E%3Ccircle cx='32' cy='36' r='20' fill='%23ff4b4b'/%3E%3Ccircle cx='26' cy='28' r='3' fill='%230d1222'/%3E%3Ccircle cx='36' cy='26' r='3' fill='%230d1222'/%3E%3Ccircle cx='32' cy='36' r='3' fill='%230d1222'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 夜のボウリング場、少しレトロで陽気
+   IDEA: 頭上のスコアモニターと、木目のレーン
+   PICTURE: 画面いっぱいの3Dレーン。上にスコア表、右上にピン表示
+   COLOUR and TYPE: 濃い藍の場内、メープルのレーン、ピンの赤 #ff4b4b とミント #5ce0b8。演出は Bungee、文字は M PLUS Rounded
+   LAYOUT: 縦画面。上端スコア、中央レーン、下端に操作 */
+:root{--bg:#0d1222;--panel:#161d36;--line:#2a3560;--ink:#f3f1ea;--dim:#8d96b8;--red:#ff4b4b;--mint:#5ce0b8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 "M PLUS Rounded 1c",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="trail"></canvas></div>
+
+<style>
+#top{position:fixed;left:0;right:0;top:0;padding:max(6px,env(safe-area-inset-top)) 6px 0;pointer-events:none}
+#sheet,.sheet{display:grid;grid-template-columns:repeat(9,minmax(0,1fr)) minmax(0,1.45fr);background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 4px 16px #0008}
+.fr{border-right:1px solid var(--line);text-align:center}
+.fr:last-child{border-right:0}
+.fr .n{font-size:10px;color:var(--dim);background:#0003;line-height:15px}
+.fr .m{display:flex;justify-content:flex-end;height:17px}
+.fr .m span{flex:0 0 13px;font:13px/17px Bungee,sans-serif;border-left:1px solid var(--line)}
+.fr:last-child .m{justify-content:space-around}
+.fr:last-child .m span{flex:1;border-left:0}
+.fr .t{font:800 14px/20px "M PLUS Rounded 1c",sans-serif;height:20px}
+.fr.cur{background:#5ce0b81f}
+.fr.cur .n{color:var(--mint)}
+.x{color:var(--red)}.sp{color:var(--mint)}
+#info{display:flex;justify-content:space-between;align-items:flex-start;margin-top:6px;gap:8px}
+#infL{min-width:0;flex:1}
+#infR{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+#status{display:inline-block;font-size:13px;background:#0009;padding:4px 10px;border-radius:999px;white-space:nowrap}
+#statusRow{display:flex;align-items:center;gap:8px}
+#last{display:none;font-size:12px;color:var(--dim);margin-top:4px;padding-left:10px;line-height:1.35}
+body.thrown #last{display:block}
+#hint{font-size:13px;line-height:20px;color:#fff;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000,-1px -1px #000,1px -1px #000,-1px 1px #000,1px 1px #000,0 0 4px #000;margin-top:6px;padding:0 4px 0 10px;height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s}
+body.noguide #hint{display:none}
+#guideChk{pointer-events:auto;display:flex;align-items:center;gap:5px;height:34px;padding:0 6px;margin-left:-2px;font-size:12px;color:var(--dim);cursor:pointer;flex:none;white-space:nowrap}
+#guideChk input{width:18px;height:18px;margin:0;accent-color:#5ce0b8}
+#toastW{height:0;position:relative}
+#toast{position:absolute;left:0;right:0;top:8px;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}
+#toast.show{opacity:1}
+#toast span{display:inline-block;background:#000b;color:#fff;font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;max-width:92%}
+#sheet{pointer-events:auto;touch-action:none;-webkit-touch-callout:none}
+#labs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;align-items:center}
+.lab{display:flex;align-items:center;gap:8px;cursor:pointer;pointer-events:auto}
+#ballBtn,#waxBtn{pointer-events:auto;width:60px;height:60px;min-height:0;padding:0;border:0;background:none;border-radius:50%;flex:none;filter:drop-shadow(0 3px 6px #0008)}
+#ballBtn svg,#waxBtn svg{display:block;width:60px;height:60px}
+.cap{display:flex;flex-direction:column;font-size:12px;line-height:1.3;background:#0009;padding:4px 10px;border-radius:10px;min-width:72px}
+.cap b{font-size:13px;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mint)}
+.cap.wax b{color:#9fe2f7}
+.cap span{color:var(--dim)}
+#btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+#btns button{pointer-events:auto;min-height:0;height:66px;padding:5px 2px 4px;background:#0009;display:flex;flex-direction:column;align-items:center;justify-content:space-between;border-radius:14px;min-width:0}
+#btns .ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--dim)}
+#btns .k{font-size:10.5px;color:var(--dim);line-height:1}
+#btns .v{font-size:min(11.5px,3.05vw);font-weight:700;line-height:1.1;white-space:nowrap;max-width:100%;letter-spacing:-.02em}
+#fxBtn:not(.off){border-color:var(--mint)}
+#fxBtn:not(.off) .v{color:var(--mint)}
+#btns button.mode-bumper .ic,#btns button.mode-pinball .ic{color:inherit}
+#fxBtn.off{color:var(--dim)}
+body.thrown #labs,body.thrown #btns,body.thrown #newg,body.thrown #hint,body.thrown #guideChk{display:none}
+#tapNext{display:none;pointer-events:none;background:#000c;border:1px solid #5ce0b8;color:#bff5e4;border-radius:999px;padding:10px 24px;font-size:15px;font-weight:800;animation:tn 1.4s ease-in-out infinite}
+#tapNext.show{display:block}
+@keyframes tn{50%{opacity:.55}}
+#newg{pointer-events:auto;min-height:30px;width:74px;flex:none;padding:0;font-size:11px;border-radius:10px;border-color:#7a3340;color:#ff9a9a;background:#2a1018cc}
+#pinmap{width:74px;height:62px;background:#0009;border-radius:10px;padding:5px;flex:none}
+@media (min-width:385px){#info{position:relative;display:block}#infR{position:absolute;right:0;top:0}#statusRow{padding-right:82px}#labs{flex-wrap:nowrap;max-width:calc(100% - 80px);gap:0 8px}.lab{gap:6px;min-width:0}.cap{padding:4px 6px;min-width:0;white-space:nowrap}.cap.wax{flex:none}.cap b{max-width:none;overflow:hidden;text-overflow:ellipsis}}
+@media (max-width:380px){#status{font-size:11.5px;padding:4px 7px}#statusRow{gap:5px}#newg{width:60px;font-size:10.5px}#guideChk{padding:0 3px;font-size:11px;gap:3px}#guideChk input{width:16px;height:16px}}
+</style>
+<div id="top">
+  <div id="sheet"></div>
+  <div id="info">
+    <div id="infL"><div id="statusRow"><div id="status">読み込み中…</div><button id="newg" aria-label="はじめからやり直す">はじめから</button><label id="guideChk"><input type="checkbox" checked><span>ガイド</span></label></div><div id="last"></div></div>
+    <div id="infR"><svg id="pinmap" viewBox="0 0 64 52"></svg></div>
+  </div>
+  <div id="labs">
+    <div class="lab" data-for="ballBtn"><button id="ballBtn" aria-label="ボール工房"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="gBall" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#4fd1b8"/><stop offset="1" stop-color="#0f5560"/></radialGradient></defs><circle cx="32" cy="32" r="30" fill="url(#gBall)" stroke="#5ce0b8" stroke-width="2.5"/><path d="M12 22Q32 8 52 22" fill="none" stroke="#ffffff30" stroke-width="2"/><circle cx="24" cy="15" r="3.3" fill="#0b2a33"/><circle cx="36" cy="15" r="3.3" fill="#0b2a33"/><circle cx="30" cy="23" r="3.3" fill="#0b2a33"/><text x="32" y="46" text-anchor="middle" font-family="Bungee,sans-serif" font-size="14" fill="#fff">BALL</text></svg></button><div class="cap" id="ballCap"><b>標準ボール</b><span>6.8kg</span></div></div>
+    <div class="lab" data-for="waxBtn"><button id="waxBtn" aria-label="ワックス工房"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 22Q32 0 48 22" fill="none" stroke="#9db4c8" stroke-width="3" stroke-linecap="round"/><path d="M9 21H55L50 59H14Z" fill="#2a8fb0" stroke="#7fd6ee" stroke-width="2.5" stroke-linejoin="round"/><ellipse cx="32" cy="21" rx="23" ry="5" fill="#74d4ea" stroke="#7fd6ee" stroke-width="2"/><path d="M17 31L20 52" stroke="#ffffff40" stroke-width="3" stroke-linecap="round"/><text x="34" y="46" text-anchor="middle" font-family="Bungee,sans-serif" font-size="14" fill="#fff">WAX</text></svg></button><div class="cap wax" id="waxCap"><b>ワックス</b><span>なし</span></div></div>
+  </div>
+  <div id="btns">
+    <button id="ctrl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6.5M10.5 11V4.5M14 11V5.5M17.5 12V8"/><path d="M7 12v2.5a5.5 5.5 0 0 0 5.5 5.5h1a4.5 4.5 0 0 0 4.5-4.5V12"/></svg><span class="k">投球</span><b class="v">バックスイング</b></button>
+    <button id="gut" class="mode-gutter"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L5 21M15 3l4 18M12 6v2M12 11v3M12 17v3"/></svg><span class="k">レーン</span><b class="v">ガーターあり</b></button>
+    <button id="fxBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></svg><span class="k">演出</span><b class="v">ON</b></button>
+    <button id="viewBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="k">視点</span><b class="v">圧縮</b></button>
+  </div>
+  <div id="hint">上へスワイプで投球 ・ 下へスワイプで逆回転</div>
+  <div id="toastW"><div id="toast"><span></span></div></div>
+</div>
+
+<style>
+#banner{position:fixed;left:0;right:0;top:38%;text-align:center;pointer-events:none}
+#banner .big{font:clamp(44px,15vw,84px)/1 Bungee,sans-serif;color:#fff;text-shadow:0 0 18px var(--c,#ff4b4b),0 4px 0 #0007;letter-spacing:.02em}
+#banner .sub{font:800 18px "M PLUS Rounded 1c",sans-serif;margin-top:8px;text-shadow:0 2px 6px #000}
+#banner.show .big{animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+#bottom{position:fixed;left:0;right:0;bottom:0;padding:0 10px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#skip{display:none;pointer-events:auto;background:#000c;border-color:#ff8fc0;color:#ffd0e4;min-height:50px;padding:0 24px;font-size:16px}
+#skip.show{display:block}
+button{font:800 14px "M PLUS Rounded 1c",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 14px}
+button:active{transform:scale(.96)}
+button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+button.mode-gutter{border-color:var(--line)}
+button.mode-bumper{border-color:var(--mint);color:var(--mint)}
+button.mode-pinball{border-color:#ff5fa8;color:#ff8fc0;box-shadow:0 0 12px #ff5fa866}
+.fr .n i{font:normal 9px/12px Bungee,sans-serif;margin-left:3px;padding:0 3px;border-radius:3px;vertical-align:1px}
+.tb{background:var(--mint);color:#0d1222}.tp{background:#ff5fa8;color:#fff}
+</style>
+<div id="banner"><div class="big"></div><div class="sub"></div></div>
+<div id="bottom">
+  <div id="tapNext">タップで次へ ▶</div>
+  <button id="skip">▶▶ スキップ（8倍速）</button>
+</div>
+
+<style>
+#over{position:fixed;inset:0;display:none;place-items:center;background:#000a;padding:20px}
+#over.show{display:grid}
+#over .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 14px;text-align:center;max-width:460px;width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain}
+#osheet .fr{cursor:pointer}
+.tip{font-size:13px;color:var(--dim);margin:8px 0 4px}
+#detail h3{font-size:16px;margin:12px 0 6px;text-align:left}
+.roll{display:flex;gap:12px;text-align:left;background:#0003;border-radius:12px;padding:10px;margin-bottom:8px}
+.lanepic{width:64px;height:230px;flex:none}
+.rinfo{flex:1}
+.rhead{font-size:14px}.rhead b{font-size:20px}
+.mk{font:13px Bungee,sans-serif;color:var(--mint)}
+.pins{width:92px;height:75px;display:block;margin:6px 0}
+.rtxt{font-size:13px;line-height:1.6;color:#d6d9e8}
+.legend{font-size:12px;color:var(--dim);text-align:left;margin:4px 2px 10px}
+.orow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+#copied{font-size:13px;color:var(--mint);min-height:20px;margin-top:6px}
+#over h2{margin:0;font:22px Bungee,sans-serif;color:var(--mint)}
+#over .score{font:64px/1.1 Bungee,sans-serif;margin:6px 0 12px}
+#err{position:fixed;left:10px;right:10px;bottom:120px;background:#400;color:#fff;padding:10px;border-radius:8px;font-size:12px;display:none;white-space:pre-wrap}
+#dbg{position:fixed;left:6px;top:96px;max-height:calc(100dvh - 190px);overflow-y:auto;background:#000e;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:12px;display:none;pointer-events:auto;width:250px;z-index:10}
+.dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.dg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}
+#dbg .dg button{margin:0;min-height:38px}
+#dbg .dc{justify-content:flex-start;align-items:center;margin-bottom:8px}
+#dbg .dc input{width:20px;height:20px}
+#dbg label{display:flex;justify-content:space-between;gap:6px;margin:2px 0}
+#dbg input{width:70px;font-size:16px;background:#111;color:#fff;border:1px solid #444;border-radius:4px}
+#dbg button{min-height:34px;font-size:12px;padding:0 10px;margin-top:4px}
+#dbgOut{margin-top:4px;color:var(--mint);white-space:pre-wrap}
+</style>
+<div id="over"><div class="card"><h2>GAME OVER</h2><div class="score" id="final">0</div>
+  <div id="osheet" class="sheet"></div>
+  <p class="tip">フレームをタップすると、1投ずつの記録が見られます</p>
+  <div id="detail"></div>
+  <div class="orow"><button id="copy">テキストでコピー</button><button id="again">もう一度あそぶ</button></div>
+  <div id="copied"></div>
+</div></div>
+<div id="dbg">
+  <div class="dh"><b>開発者パネル</b><button id="dclose">閉じる</button></div>
+  <b>演出の確認（スコアは変わりません）</b>
+  <div class="dg" id="dfx">
+    <button data-fx="STRIKE">STRIKE</button><button data-fx="SPARE">SPARE</button>
+    <button data-fx="DOUBLE">DOUBLE</button><button data-fx="TURKEY">TURKEY</button>
+    <button data-fx="PERFECT">PERFECT</button><button data-fx="PINBALL">PINBALL</button>
+    <button data-fx="WELCOME">WELCOME BACK!!</button><button data-fx="CRASH">ガシャーン！！</button>
+  </div>
+  <label class="dc"><input type="checkbox" id="dcrash"> 次の帰還で必ず割れる</label>
+  <b>数値で試投（記録に残ります）</b>
+  <label>位置 x <input id="dx" type="number" step="0.01" value="0.07"></label>
+  <label>速さ m/s <input id="dv" type="number" step="0.1" value="8"></label>
+  <label>角度 ° <input id="da" type="number" step="0.1" value="0"></label>
+  <label>フック <input id="dh" type="number" step="1" value="0"></label>
+  <label>逆回転 <input id="db" type="number" step="1" value="0"></label>
+  <button id="dthrow">投げる</button> <button id="dauto">同条件×10</button>
+  <div id="dbgOut"></div>
+</div>
+<div id="err"></div>
+<style>
+#fx{position:fixed;inset:0;z-index:30;display:none;touch-action:none;overflow:hidden}
+#fx.show{display:block}
+#fx canvas{position:absolute;inset:0;width:100%;height:100%}
+#fxText{position:absolute;left:0;right:0;top:34%;text-align:center;will-change:transform}
+#fxText .big{font:clamp(36px,11.5vw,80px)/1.05 Bungee,"M PLUS Rounded 1c",sans-serif;color:#fff;text-shadow:0 0 22px var(--c),0 0 44px var(--c),0 5px 0 #0009;padding:0 8px}
+#fxText .voice{font:800 clamp(30px,10vw,60px)/1.2 "M PLUS Rounded 1c",sans-serif;color:var(--c);-webkit-text-stroke:6px #0d1222;paint-order:stroke fill;margin-top:6px}
+#fxText .voice:empty{display:none}
+#fxText .sub{font:800 18px "M PLUS Rounded 1c",sans-serif;text-shadow:0 2px 6px #000;margin-top:4px}
+#fx.small #fxText .big{font-size:clamp(34px,11vw,64px)}
+#fx.small #fxText .voice{font-size:clamp(24px,8vw,44px)}
+#fx.rattle #fxText .sub{font-size:26px;margin-top:12px}
+#crack{position:fixed;inset:0;width:100%;height:100%;z-index:31;display:none;pointer-events:none}
+</style>
+<div id="fx"><canvas></canvas><div id="fxText"><div class="big"></div><div class="voice"></div><div class="sub"></div></div></div>
+<canvas id="crack"></canvas>
+
+<style>
+#shop{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:20}
+#shop.show{display:flex}
+.shop-h{display:flex;align-items:center;justify-content:space-between;padding:max(8px,env(safe-area-inset-top)) 12px 6px}
+.shop-h h2{margin:0;font:22px Bungee,"M PLUS Rounded 1c",sans-serif;color:var(--mint)}
+#shopView{position:relative;flex:none;height:clamp(150px,30vh,300px);touch-action:none;background:radial-gradient(circle at 50% 45%,#1e2850,#0d1222 70%)}
+#shopView canvas{position:absolute;inset:0;width:100%;height:100%}
+#shopView .lg{position:absolute;left:10px;bottom:6px;font-size:12px;color:var(--dim);pointer-events:none}
+#shopView .lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px;vertical-align:0}
+#shopStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:8px 8px 4px;border-bottom:1px solid var(--line)}
+.st{background:var(--panel);border-radius:8px;padding:5px 6px;text-align:center}
+.st span{display:block;font-size:11px;color:var(--dim)}
+.st b{display:block;font:800 17px/1.25 "M PLUS Rounded 1c",sans-serif;white-space:nowrap}
+.st b small{font-size:11px;margin-left:2px}
+.st i{display:block;font-style:normal;font-size:11px;color:var(--mint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st b.warn{color:var(--red)}
+#shopWarn p{margin:6px 12px 0;font-size:13px;color:#ffb3b3}
+.shop-bw{position:relative;flex:1;min-height:0;--bw:clamp(30px,9vw,44px)}
+.shop-b{position:absolute;inset:0;z-index:0;overflow-y:auto;padding:4px calc(var(--bw) + 8px) 160px;overscroll-behavior:contain;touch-action:pan-y}
+.sbm{position:absolute;top:4px;bottom:calc(98px + env(safe-area-inset-bottom));width:var(--bw);background:#19213f;border-radius:12px;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#7d89ad;font-size:11px;font-weight:700;overflow:hidden}
+.sbm.l{left:0}.sbm.r{right:0}
+@media(max-height:760px){.sbm span{display:none}}
+.sbm b{font-size:20px;line-height:1;font-weight:400}
+.sbm span{writing-mode:vertical-rl;letter-spacing:.15em}
+.tgl{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:700;text-align:left;min-height:44px}
+.tgl[aria-expanded=true] .ar{transform:rotate(180deg)}
+.ar{transition:transform .2s}
+#shopPresets{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 4px}
+#shopPresets[hidden]{display:none}
+#shopPresets button,.chips button,.tabs button{flex:none;min-height:38px;font-size:13px;padding:0 12px}
+.sec{margin-top:14px}
+.sec h3{margin:0 0 6px;font-size:15px}
+.txt{width:100%;font:16px "M PLUS Rounded 1c",sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sw{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.swc{width:36px;min-height:36px;height:36px;padding:0;border-radius:50%;border:2px solid #0000}
+.swc.dim{opacity:.3;pointer-events:none}
+.swc.on{border-color:#fff;box-shadow:0 0 0 2px var(--mint)}
+.chips,.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chips button.on,.tabs button.on{border-color:var(--mint);color:var(--mint)}
+.tabs .add{border-style:dashed}
+.sl{display:block;margin:10px 0}
+.sl-h{display:flex;justify-content:space-between;font-size:14px}
+.sl-h output{font-weight:800;color:var(--mint)}
+.sl-row{display:flex;align-items:center;gap:6px}
+.sl-e{flex:none;font-size:12px;color:var(--dim);white-space:nowrap}
+.sl-e.l{min-width:2.2em}.sl-e.r{min-width:3.1em;text-align:right}
+.sl-t{position:relative;flex:1;min-width:0;height:44px;touch-action:pan-y;--f:.5;--tw:30px}
+.sl-t::before{content:'';position:absolute;left:0;right:0;top:50%;height:8px;margin-top:-4px;border-radius:4px;background:linear-gradient(90deg,#5ce0b8 calc(var(--tw) / 2 + (100% - var(--tw)) * var(--f)),#586079 0)}
+.sl-t.z::after{content:'';position:absolute;left:50%;top:50%;width:2px;height:22px;margin:-11px 0 0 -1px;background:#c5cbe0;border-radius:1px}
+.sl-t input{position:relative;z-index:1;display:block;width:100%;height:44px;margin:0;padding:0;background:none;-webkit-appearance:none;appearance:none;pointer-events:none;outline:none}
+.sl-t input::-webkit-slider-runnable-track{background:transparent;height:44px}
+.sl-t input::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:7px;border-radius:50%;background:#5ce0b8;border:0;box-shadow:0 1px 5px #000a}
+.sl-t input::-moz-range-track{background:transparent;height:44px}
+.sl-t input::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#5ce0b8;border:0}
+.sl-t.on input::-webkit-slider-thumb{box-shadow:0 0 0 6px #5ce0b844,0 1px 5px #000a}
+.sl-n{display:block;font-size:12px;color:var(--dim)}
+.ghost{margin-top:6px}
+.empty{font-size:13px;color:var(--dim)}
+.mylist{margin-top:6px}
+.my{display:flex;gap:6px;margin-bottom:6px}
+.myb{flex:1;text-align:left;border-radius:10px}
+.myb i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.my .x{width:44px;padding:0;border-radius:10px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:#5ce0b8}
+.shop-f{position:absolute;z-index:3;left:0;right:0;bottom:0;padding:10px 12px max(10px,env(safe-area-inset-bottom));background:linear-gradient(#0d122200,#0d1222 35%);text-align:center}
+#shopUse{width:100%;max-width:420px;background:var(--mint);color:#0d1222;border:0;font-size:16px;min-height:50px}
+#shopUse:disabled{opacity:.4}
+#shopMsg{font-size:13px;color:var(--mint);min-height:18px;margin-top:4px}
+@media(max-width:380px){#shopStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<style>
+#wax{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:20}
+#wax.show{display:flex}
+.wax-m{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 10px;min-height:0}
+#waxWrap{width:100%;max-width:760px}
+#waxCv{display:block;width:100%;touch-action:none;border-radius:14px;background:var(--panel);-webkit-touch-callout:none}
+.wax-lg{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;font-size:12px;color:var(--dim);margin-top:8px}
+.wax-lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+.wax-p{padding:6px 12px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;align-items:center}
+.wax-r{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%}
+.wax-r button{min-height:48px;font-size:14px;padding:0 14px}
+.wax-r button.on{border-color:#5cc8ee;color:#9fe2f7;box-shadow:0 0 10px #5cc8ee55}
+#waxDone{min-width:200px;background:var(--mint);color:#0d1222;border:0;font-size:17px;min-height:52px}
+#waxStat{font-size:13px;color:var(--dim);min-height:18px}
+</style>
+<div id="wax" role="dialog" aria-label="ワックス工房">
+  <div class="shop-h"><h2>WAX LAB</h2></div>
+  <div class="wax-m">
+    <div id="waxWrap">
+      <p class="tip" style="margin:0 2px 8px">好きなところを塗り塗りしよう！</p>
+      <canvas id="waxCv"></canvas>
+      <div class="wax-lg"><span><i style="background:#2aaac8;opacity:.4"></i>1回</span><span><i style="background:#2aaac8;opacity:.7"></i>2回</span><span><i style="background:#2aaac8"></i>3回（いちばんツルツル）</span><span><i style="background:#ff9a40;opacity:.5"></i>もともと滑るオイル区間</span></div>
+      <div id="waxStat"></div>
+    </div>
+  </div>
+  <div class="wax-p">
+    <div class="wax-r" id="waxTools">
+      <button data-tool="wax" class="on">ワックス</button><button data-tool="erase">消しゴム</button><button data-tool="thin">細い消しゴム</button>
+    </div>
+    <div class="wax-r">
+      <button data-wact="all">全面塗り</button><button data-wact="clear">全面拭き取り</button>
+    </div>
+    <button id="waxDone" data-wact="done">完成！</button>
+  </div>
+</div>
+<div id="shop" role="dialog" aria-label="ボール工房">
+  <div class="shop-h"><h2>BALL LAB</h2><button data-act="close">レーンへ戻る</button></div>
+  <div id="shopView"><div class="lg"><i style="background:#ff4b4b"></i>重心<i style="background:#fff"></i>球の中心　指でぐるっと回せます</div></div>
+  <div id="shopStats"></div>
+  <div id="shopWarn"></div>
+  <div class="shop-bw">
+    <div class="shop-b">
+      <div class="sec"><button id="presetTgl" class="tgl" data-act="ptoggle" aria-expanded="false"><span>ひな形から始める</span><span class="ar">▾</span></button><div id="shopPresets" hidden></div></div>
+      <div id="shopForm"></div>
+    </div>
+    <div class="sbm l" aria-hidden="true"><b>↕</b><span>スクロール</span></div>
+    <div class="sbm r" aria-hidden="true"><b>↕</b><span>スクロール</span></div>
+  </div>
+  <div class="shop-f"><button id="shopUse" data-act="use">このボールで投げる</button><div id="shopMsg">「このボールで投げる」を押すまで、レーンのボールは変わりません</div></div>
+</div>
+
+<script>
+window.addEventListener('error', e => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent = 'エラー: ' + (e.message || e) + '\n' + (e.filename || '') + ':' + (e.lineno || ''); });
+window.addEventListener('unhandledrejection', e => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent = 'エラー: ' + (e.reason && e.reason.message || e.reason); });
+</script>
+<script>
+// ===== 自作の剛体物理エンジン（球の集まりで物体を表す） =====
+// 座標：y が上、レーンの奥は -z。単位はメートル・キログラム・秒。
+const PHYS = (() => {
+  const G = 9.81;
+
+  function quatToMat(q, R) {
+    const { x, y, z, w } = q;
+    R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w); R[2] = 2 * (x * z + y * w);
+    R[3] = 2 * (x * y + z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w);
+    R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y);
+  }
+  // 行列×ベクトル
+  function mv(M, x, y, z) {
+    return [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z];
+  }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+  class Body {
+    constructor(o) {
+      this.kind = o.kind;
+      this.m = o.mass; this.im = 1 / o.mass;
+      this.Ib = o.inertia.slice(); // 主慣性モーメント（物体座標）
+      this.iIb = this.Ib.map(v => 1 / v);
+      this.spheres = o.spheres; // {c:[x,y,z]（重心からの位置）, r}
+      this.bound = o.bound;
+      this.p = [0, 0, 0]; this.q = { x: 0, y: 0, z: 0, w: 1 };
+      this.v = [0, 0, 0]; this.w = [0, 0, 0];
+      this.R = new Float64Array(9); this.Iw = new Float64Array(9);
+      this.ws = this.spheres.map(() => [0, 0, 0]);
+      this.sleeping = false; this.sleepT = 0; this.canSleep = o.canSleep !== false;
+      this.active = true; // false ならワールドから外れている
+      this.gyro = !!o.gyro;
+      this.linDamp = o.linDamp || 0; this.angDamp = o.angDamp || 0;
+      this.update();
+    }
+    update() {
+      quatToMat(this.q, this.R);
+      const R = this.R, d = this.iIb, I = this.Iw;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+        I[i * 3 + j] = R[i * 3] * d[0] * R[j * 3] + R[i * 3 + 1] * d[1] * R[j * 3 + 1] + R[i * 3 + 2] * d[2] * R[j * 3 + 2];
+      for (let k = 0; k < this.spheres.length; k++) {
+        const c = this.spheres[k].c, o = mv(R, c[0], c[1], c[2]);
+        this.ws[k][0] = this.p[0] + o[0]; this.ws[k][1] = this.p[1] + o[1]; this.ws[k][2] = this.p[2] + o[2];
+      }
+    }
+    wake() { this.sleeping = false; this.sleepT = 0; }
+    sleep() { this.sleeping = true; this.v = [0, 0, 0]; this.w = [0, 0, 0]; }
+    up() { const R = this.R; return [R[1], R[4], R[7]]; }
+    speed() { return Math.hypot(...this.v); }
+  }
+
+  class World {
+    constructor() {
+      this.bodies = []; this.boxes = []; this.iters = 10;
+      this.pairMat = (a, b) => ({ mu: 0.2, e: 0.3 });
+      this.contactCount = 0;
+      this.wax = null; // ワックス（レーンの摩擦分布）。塗っていなければ従来どおり
+    }
+    addBox(min, max, mat) { const b = { min, max, mat, on: true }; this.boxes.push(b); return b; }
+
+    sphereBox(c, r, b, out) {
+      const mn = b.min, mx = b.max;
+      if (c[0] < mn[0] - r || c[0] > mx[0] + r || c[1] < mn[1] - r || c[1] > mx[1] + r || c[2] < mn[2] - r || c[2] > mx[2] + r) return false;
+      const qx = Math.min(Math.max(c[0], mn[0]), mx[0]), qy = Math.min(Math.max(c[1], mn[1]), mx[1]), qz = Math.min(Math.max(c[2], mn[2]), mx[2]);
+      const dx = c[0] - qx, dy = c[1] - qy, dz = c[2] - qz, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > r * r) return false;
+      if (d2 > 1e-12) {
+        const d = Math.sqrt(d2);
+        out.n = [dx / d, dy / d, dz / d]; out.d = r - d; out.p = [qx, qy, qz];
+      } else { // 中心が箱の中
+        const f = [[c[0] - mn[0], [-1, 0, 0]], [mx[0] - c[0], [1, 0, 0]], [c[1] - mn[1], [0, -1, 0]], [mx[1] - c[1], [0, 1, 0]], [c[2] - mn[2], [0, 0, -1]], [mx[2] - c[2], [0, 0, 1]]];
+        f.sort((a, b) => a[0] - b[0]);
+        const n = f[0][1];
+        out.n = n; out.d = f[0][0] + r; out.p = [c[0] + n[0] * f[0][0], c[1] + n[1] * f[0][0], c[2] + n[2] * f[0][0]];
+      }
+      return true;
+    }
+
+    makeContact(a, b, n, p, d, mu, e, kick = 0) {
+      const rA = [p[0] - a.p[0], p[1] - a.p[1], p[2] - a.p[2]];
+      const rB = b ? [p[0] - b.p[0], p[1] - b.p[1], p[2] - b.p[2]] : null;
+      // 接線
+      let t1 = Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]);
+      const l = Math.hypot(...t1); t1 = [t1[0] / l, t1[1] / l, t1[2] / l];
+      const t2 = cross(n, t1);
+      const c = { a, b, n, p, d, mu, e, rA, rB, t1, t2, ln: 0, l1: 0, l2: 0 };
+      c.kn = this.effMass(c, n); c.k1 = this.effMass(c, t1); c.k2 = this.effMass(c, t2);
+      const vn0 = dot(this.relVel(c), n);
+      c.bias = 0;
+      if (vn0 < -0.4) c.bias = -e * vn0;
+      // kick がある面（ピンボールのバンパー）は跳ね返りを強め、上限 kick m/s で抑える
+      if (kick && vn0 < -0.4) c.bias = Math.min(-e * vn0, Math.max(kick, -0.8 * vn0));
+      c.bias = Math.max(c.bias, Math.min(0.6, 0.2 * Math.max(d - 0.0015, 0) / this.dt));
+      return c;
+    }
+    effMass(c, u) {
+      const a = c.a, b = c.b;
+      let k = a.im;
+      let rc = cross(c.rA, u); k += dot(cross(mv(a.Iw, ...rc), c.rA), u);
+      if (b && !b.static) { k += b.im; rc = cross(c.rB, u); k += dot(cross(mv(b.Iw, ...rc), c.rB), u); }
+      return 1 / k;
+    }
+    relVel(c) {
+      const a = c.a, b = c.b;
+      const wa = cross(a.w, c.rA);
+      let v = [a.v[0] + wa[0], a.v[1] + wa[1], a.v[2] + wa[2]];
+      if (b) { const wb = cross(b.w, c.rB); v = [v[0] - b.v[0] - wb[0], v[1] - b.v[1] - wb[1], v[2] - b.v[2] - wb[2]]; }
+      return v;
+    }
+    applyImp(c, J) {
+      const a = c.a, b = c.b;
+      a.v[0] += J[0] * a.im; a.v[1] += J[1] * a.im; a.v[2] += J[2] * a.im;
+      const da = mv(a.Iw, ...cross(c.rA, J)); a.w[0] += da[0]; a.w[1] += da[1]; a.w[2] += da[2];
+      if (b) {
+        b.v[0] -= J[0] * b.im; b.v[1] -= J[1] * b.im; b.v[2] -= J[2] * b.im;
+        const db = mv(b.Iw, ...cross(c.rB, J)); b.w[0] -= db[0]; b.w[1] -= db[1]; b.w[2] -= db[2];
+      }
+    }
+
+    step(dt) {
+      this.dt = dt;
+      const B = this.bodies.filter(b => b.active);
+      for (const b of B) {
+        if (!b.sleeping) b.v[1] -= G * dt;
+        b.update();
+      }
+      const cs = [];
+      const out = {};
+      // 物体と固定物（レーン・壁など）
+      for (const b of B) {
+        if (b.sleeping) continue;
+        for (let k = 0; k < b.spheres.length; k++) {
+          const s = b.spheres[k], c = b.ws[k];
+          for (const bx of this.boxes) {
+            if (!bx.on) continue;
+            if (this.sphereBox(c, s.r, bx, out)) {
+              let mu = b.kind === 'ball' ? bx.mat.mb : bx.mat.mp;
+              if (bx.waxable && this.wax && this.wax.n) mu *= this.wax.mul(b.kind, out.p[0], out.p[2]); // ワックス：接点の周りのマスから補間
+              cs.push(this.makeContact(b, null, out.n, out.p, out.d, mu, bx.mat.e, b.kind === 'ball' ? (bx.mat.kick || 0) : 0));
+              if (b.onContact) b.onContact(bx);
+            }
+          }
+        }
+      }
+      // 物体同士
+      for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+        const a = B[i], b = B[j];
+        if (a.sleeping && b.sleeping) continue;
+        const dx = a.p[0] - b.p[0], dy = a.p[1] - b.p[1], dz = a.p[2] - b.p[2], rr = a.bound + b.bound;
+        if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+        const pm = this.pairMat(a, b);
+        let hit = false;
+        for (let k = 0; k < a.spheres.length; k++) for (let l = 0; l < b.spheres.length; l++) {
+          const ca = a.ws[k], cb = b.ws[l], r = a.spheres[k].r + b.spheres[l].r;
+          const ex = ca[0] - cb[0], ey = ca[1] - cb[1], ez = ca[2] - cb[2], d2 = ex * ex + ey * ey + ez * ez;
+          if (d2 >= r * r || d2 < 1e-12) continue;
+          if (!hit) { hit = true; if (a.sleeping) a.wake(); if (b.sleeping) b.wake(); if (a.onHit) a.onHit(b); if (b.onHit) b.onHit(a); }
+          const d = Math.sqrt(d2), n = [ex / d, ey / d, ez / d];
+          const rb = b.spheres[l].r;
+          const p = [cb[0] + n[0] * (rb - (r - d) / 2), cb[1] + n[1] * (rb - (r - d) / 2), cb[2] + n[2] * (rb - (r - d) / 2)];
+          cs.push(this.makeContact(a, b, n, p, r - d, pm.mu, pm.e));
+        }
+      }
+      this.contactCount = cs.length;
+      // 逐次インパルス法
+      for (let it = 0; it < this.iters; it++) {
+        for (const c of cs) {
+          const vr = this.relVel(c);
+          // 法線
+          const vn = dot(vr, c.n);
+          let dl = (c.bias - vn) * c.kn;
+          const old = c.ln; c.ln = Math.max(old + dl, 0); dl = c.ln - old;
+          if (dl !== 0) this.applyImp(c, [c.n[0] * dl, c.n[1] * dl, c.n[2] * dl]);
+          // 摩擦（円錐を円で近似）
+          const vr2 = this.relVel(c);
+          const v1 = dot(vr2, c.t1), v2 = dot(vr2, c.t2);
+          let n1 = c.l1 - v1 * c.k1, n2 = c.l2 - v2 * c.k2;
+          const lim = c.mu * c.ln, len = Math.hypot(n1, n2);
+          if (len > lim) { n1 *= lim / len; n2 *= lim / len; }
+          const d1 = n1 - c.l1, d2 = n2 - c.l2; c.l1 = n1; c.l2 = n2;
+          if (d1 || d2) this.applyImp(c, [c.t1[0] * d1 + c.t2[0] * d2, c.t1[1] * d1 + c.t2[1] * d2, c.t1[2] * d1 + c.t2[2] * d2]);
+        }
+      }
+      // 積分
+      for (const b of B) {
+        if (b.sleeping) continue;
+        // ジャイロ効果（オイラーの運動方程式）：慣性モーメントが軸ごとに違う物体の首振り
+        if (b.gyro) {
+          const R = b.R, w = b.w, I = b.Ib;
+          const wb = [R[0] * w[0] + R[3] * w[1] + R[6] * w[2], R[1] * w[0] + R[4] * w[1] + R[7] * w[2], R[2] * w[0] + R[5] * w[1] + R[8] * w[2]];
+          const Lb = [I[0] * wb[0], I[1] * wb[1], I[2] * wb[2]];
+          const t = cross(Lb, wb); // -(ω×L) = L×ω
+          const d = [t[0] / I[0] * dt, t[1] / I[1] * dt, t[2] / I[2] * dt];
+          const dw = mv(R, d[0], d[1], d[2]);
+          w[0] += dw[0]; w[1] += dw[1]; w[2] += dw[2];
+        }
+        const ld = Math.max(0, 1 - b.linDamp * dt), ad = Math.max(0, 1 - b.angDamp * dt);
+        for (let i = 0; i < 3; i++) { b.v[i] *= ld; b.w[i] *= ad; b.p[i] += b.v[i] * dt; }
+        const q = b.q, w = b.w, h = dt / 2;
+        const nx = q.x + h * (w[0] * q.w + w[1] * q.z - w[2] * q.y);
+        const ny = q.y + h * (w[1] * q.w + w[2] * q.x - w[0] * q.z);
+        const nz = q.z + h * (w[2] * q.w + w[0] * q.y - w[1] * q.x);
+        const nw = q.w - h * (w[0] * q.x + w[1] * q.y + w[2] * q.z);
+        const L = Math.hypot(nx, ny, nz, nw);
+        q.x = nx / L; q.y = ny / L; q.z = nz / L; q.w = nw / L;
+        if (b.canSleep) {
+          if (b.speed() < 0.04 && Math.hypot(...b.w) < 0.25) { b.sleepT += dt; if (b.sleepT > 0.35) b.sleep(); }
+          else b.sleepT = 0;
+        }
+      }
+    }
+  }
+  return { Body, World, G };
+})();
+if (typeof module !== 'undefined') module.exports = PHYS;
+
+</script>
+<script>
+// ===== ボールの設計と、質量・重心・慣性モーメントの計算 =====
+// 設計の座標：x＝右、y＝上、f＝前（ピンの方向）。単位は mm と g/cm³。
+const BALL = (() => {
+  const R = 0.1085;           // ボールの半径 [m]
+  const N = 30;               // 一辺を何個の立方体に区切るか
+  const SHAPES = {
+    sphere: { ja: '球', hasB: false },
+    cylinder: { ja: '円柱', hasB: true },
+    cone: { ja: '円錐', hasB: true },
+    ellipsoid: { ja: '楕円体', hasB: true },
+    box: { ja: '箱', hasB: true },
+  };
+  const STD_SHELL = 6.8 / (4 / 3 * Math.PI * R ** 3) / 1000; // 6.8kgになる密度 ≒1.27
+
+  // 芯の向き：前後の傾き（x軸まわり）→ 左右の傾き（前方向の軸まわり）
+  function coreMat(c) {
+    // 前後の傾き tf：正で上端が前（ピン側＝-z）へ。左右の傾き ts：正で上端が右へ
+    const a = -c.tf * Math.PI / 180, b = -c.ts * Math.PI / 180;
+    const Rx = [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)];
+    const Rz = [Math.cos(b), -Math.sin(b), 0, Math.sin(b), Math.cos(b), 0, 0, 0, 1];
+    const M = [];
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) M.push(Rz[r * 3] * Rx[k] + Rz[r * 3 + 1] * Rx[3 + k] + Rz[r * 3 + 2] * Rx[6 + k]);
+    return M; // 列が芯の軸（設計座標）
+  }
+  // 点 p（m、設計座標で z＝後ろ）が芯の中か
+  function inCore(c, M, px, py, pz) {
+    const dx = px - c.x / 1000, dy = py - c.y / 1000, dz = pz + c.f / 1000;
+    const x = M[0] * dx + M[3] * dy + M[6] * dz, y = M[1] * dx + M[4] * dy + M[7] * dz, z = M[2] * dx + M[5] * dy + M[8] * dz;
+    const a = c.a / 1000, h = c.b / 2000;
+    switch (c.shape) {
+      case 'sphere': return x * x + y * y + z * z <= a * a;
+      case 'cylinder': return Math.abs(y) <= h && x * x + z * z <= a * a;
+      case 'cone': { if (Math.abs(y) > h) return false; const r = a * (h - y) / (2 * h); return x * x + z * z <= r * r; }
+      case 'ellipsoid': return (x * x + z * z) / (a * a) + (y * y) / (h * h) <= 1;
+      case 'box': return Math.abs(x) <= a && Math.abs(y) <= h && Math.abs(z) <= a;
+    }
+    return false;
+  }
+
+  // 3×3対称行列の固有値・固有ベクトル（ヤコビ法）
+  function eigSym(A) {
+    const a = A.map(r => r.slice()), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    for (let sweep = 0; sweep < 30; sweep++) {
+      let off = Math.abs(a[0][1]) + Math.abs(a[0][2]) + Math.abs(a[1][2]);
+      if (off < 1e-14) break;
+      for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+        if (Math.abs(a[p][q]) < 1e-16) continue;
+        const th = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+        const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < 3; k++) { const akp = a[k][p], akq = a[k][q]; a[k][p] = c * akp - s * akq; a[k][q] = s * akp + c * akq; }
+        for (let k = 0; k < 3; k++) { const apk = a[p][k], aqk = a[q][k]; a[p][k] = c * apk - s * aqk; a[q][k] = s * apk + c * aqk; }
+        for (let k = 0; k < 3; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
+      }
+    }
+    const vals = [a[0][0], a[1][1], a[2][2]];
+    // 右手系にそろえる
+    const det = V[0][0] * (V[1][1] * V[2][2] - V[1][2] * V[2][1]) - V[0][1] * (V[1][0] * V[2][2] - V[1][2] * V[2][0]) + V[0][2] * (V[1][0] * V[2][1] - V[1][1] * V[2][0]);
+    if (det < 0) for (let k = 0; k < 3; k++) V[k][2] = -V[k][2];
+    return { vals, V };
+  }
+
+  function compute(design) {
+    const h = 2 * R / N, cores = design.cores.map(c => ({ c, M: coreMat(c), mass: 0 }));
+    let M = 0, sx = 0, sy = 0, sz = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0, cnt = 0;
+    const cells = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+      const x = -R + (i + 0.5) * h, y = -R + (j + 0.5) * h, z = -R + (k + 0.5) * h;
+      if (x * x + y * y + z * z > R * R) continue;
+      cnt++;
+      // 重なった部分は、後に追加した芯の密度
+      let rho = design.shell, hit = -1;
+      for (let n = cores.length - 1; n >= 0; n--) if (inCore(cores[n].c, cores[n].M, x, y, z)) { rho = cores[n].c.d; hit = n; break; }
+      cells.push([x, y, z, rho, hit]);
+    }
+    const scale = (4 / 3 * Math.PI * R ** 3) / (cnt * h ** 3); // 球の体積に合わせる
+    for (const [x, y, z, rho, hit] of cells) {
+      const dm = rho * 1000 * h ** 3 * scale;
+      M += dm; sx += dm * x; sy += dm * y; sz += dm * z;
+      xx += dm * x * x; yy += dm * y * y; zz += dm * z * z; xy += dm * x * y; xz += dm * x * z; yz += dm * y * z;
+      if (hit >= 0) cores[hit].mass += dm;
+    }
+    const com = [sx / M, sy / M, sz / M];
+    const cxx = xx - M * com[0] ** 2, cyy = yy - M * com[1] ** 2, czz = zz - M * com[2] ** 2;
+    const cxy = xy - M * com[0] * com[1], cxz = xz - M * com[0] * com[2], cyz = yz - M * com[1] * com[2];
+    const self = M * h * h / 6; // 立方体自身の慣性
+    const I = [[cyy + czz + self, -cxy, -cxz], [-cxy, cxx + czz + self, -cyz], [-cxz, -cyz, cxx + cyy + self]];
+    const { vals, V } = eigSym(I);
+    const outside = design.cores.map(c => {
+      const ext = Math.max(c.a, SHAPES[c.shape].hasB ? c.b / 2 : c.a) / 1000;
+      return Math.hypot(c.x, c.y, c.f) / 1000 + ext > R + 1e-6;
+    });
+    return { mass: M, com, I, principal: vals, axes: V, coreMass: cores.map(c => c.mass), outside };
+  }
+
+  // 主軸の回転行列 E（列が主軸）から四元数
+  function quatFromMat(V) {
+    const m00 = V[0][0], m11 = V[1][1], m22 = V[2][2], tr = m00 + m11 + m22;
+    let x, y, z, w;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = s / 4; x = (V[2][1] - V[1][2]) / s; y = (V[0][2] - V[2][0]) / s; z = (V[1][0] - V[0][1]) / s; }
+    else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; w = (V[2][1] - V[1][2]) / s; x = s / 4; y = (V[0][1] + V[1][0]) / s; z = (V[0][2] + V[2][0]) / s; }
+    else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; w = (V[0][2] - V[2][0]) / s; x = (V[0][1] + V[1][0]) / s; y = s / 4; z = (V[1][2] + V[2][1]) / s; }
+    else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; w = (V[1][0] - V[0][1]) / s; x = (V[0][2] + V[2][0]) / s; y = (V[1][2] + V[2][1]) / s; z = s / 4; }
+    const l = Math.hypot(x, y, z, w); return { x: x / l, y: y / l, z: z / l, w: w / l };
+  }
+
+  // 重いボールほど少し遅く、軽いほど少し速く（上限あり）
+  const speedFactor = m => Math.max(0.7, Math.min(1.7, Math.pow(6.8 / m, 0.2)));
+
+  const core = (shape, a, b, d, x = 0, y = 0, f = 0, tf = 0, ts = 0) => ({ shape, a, b, d, x, y, f, tf, ts });
+  const PRESETS = [
+    { name: '標準ボール', color: 0, shell: +STD_SHELL.toFixed(3), cores: [] },
+    { name: '対称コア', color: 1, shell: 1.0, cores: [core('sphere', 55, 0, 2.7)] },
+    { name: '右に重心', color: 2, shell: 1.0, cores: [core('sphere', 35, 0, 11.3, 55, 0, 0)] },
+    { name: '縦長コア', color: 3, shell: 1.05, cores: [core('cylinder', 22, 170, 7.8)] },
+    { name: '前後に長いコア', color: 4, shell: 1.05, cores: [core('cylinder', 22, 170, 7.8, 0, 0, 0, 90, 0)] },
+    { name: '斜めの円錐', color: 5, shell: 1.0, cores: [core('cone', 55, 150, 7.8, 0, 0, 0, 0, 40)] },
+    { name: 'トップヘビー', color: 2, shell: 1.0, cores: [core('box', 40, 40, 11.3, 0, 55, 0)] },
+    { name: '超軽量 0.5kg', color: 6, shell: 0.093, cores: [] },
+    { name: '超重量 20kg', color: 7, shell: 2.0, cores: [core('sphere', 50, 0, 19.3)] },
+  ];
+  const COLORS = ['#1d3fb8', '#0f7d6b', '#b8321d', '#6b2bb8', '#b8861d', '#1d8bb8', '#d9d4c7', '#3a3a3a'];
+  const clone = d => JSON.parse(JSON.stringify(d));
+  return { R, SHAPES, PRESETS, COLORS, STD_SHELL, compute, coreMat, quatFromMat, speedFactor, core, clone };
+})();
+if (typeof module !== 'undefined') module.exports = BALL;
+
+</script>
+<script>
+// ===== レーン・ピン・ボールとゲーム進行（描画とは独立） =====
+const GAME = (() => {
+  const { Body, World } = PHYS;
+  // 寸法（実際のボウリング場に準拠）
+  const L = {
+    half: 0.527,          // レーン幅の半分
+    gutterOut: 0.80,      // ガーター外側
+    oilEnd: -12.2,        // オイルの終わり
+    head: -18.288,        // 1番ピン
+    end: -19.40,          // ピンデッキの終わり
+    spacing: 0.3048,
+    ballR: 0.1085, ballM: 6.8,
+    pinH: 0.381, pinCom: 0.145, pinM: 1.53,
+  };
+  // ピンの位置（番号順）
+  const PIN_SPOTS = (() => {
+    const s = [], dz = L.spacing * Math.cos(Math.PI / 6);
+    const rows = [[1], [2, 3], [4, 5, 6], [7, 8, 9, 10]];
+    rows.forEach((row, ri) => row.forEach((num, k) => {
+      s[num - 1] = [(k - (row.length - 1) / 2) * L.spacing, L.head - ri * dz];
+    }));
+    return s;
+  })();
+
+  // ピンの形を球で近似（底面の輪で立つ）
+  function pinSpheres() {
+    const sp = [], c = L.pinCom;
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      sp.push({ c: [Math.cos(a) * 0.024, 0.012 - c, Math.sin(a) * 0.024], r: 0.012 });
+    }
+    [[0.055, 0.042], [0.088, 0.058], [0.14, 0.057], [0.19, 0.045], [0.235, 0.03], [0.28, 0.025], [0.33, 0.032], [0.356, 0.025]]
+      .forEach(([y, r]) => sp.push({ c: [0, y - c, 0], r }));
+    return sp;
+  }
+
+  const MAT = {
+    approach: { mb: 0.05, mp: 0.35, e: 0.1 },
+    oil: { mb: 0.04, mp: 0.35, e: 0.1 },
+    dry: { mb: 0.2, mp: 0.35, e: 0.1 },
+    gutter: { mb: 0.2, mp: 0.3, e: 0.1 },
+    wall: { mb: 0.1, mp: 0.2, e: 0.35 },
+    bumper: { mb: 0.08, mp: 0.2, e: 0.7 },
+    pinball: { mb: 0.05, mp: 0.2, e: 1.25, kick: 2.6 },
+    pit: { mb: 0.5, mp: 0.5, e: 0.05 },
+    cushion: { mb: 0.5, mp: 0.5, e: 0.05 },
+  };
+
+  // ===== ワックス（レーンの摩擦分布） =====
+  // レーンを横36×縦194マスに分け、各マスに塗った回数（0〜3）を持つ。マスの大きさは横約2.9cm・縦10cm。
+  // 摩擦は「元の係数 × 倍率」。接点の周りの4マスの倍率を混ぜて使うので、境目でも急には変わらない。
+  const WAX = (() => {
+    const GW = 36, GH = 194, MAXC = 3, LEN = -L.end;
+    const MUL_B = [1, 0.5, 0.25, 0.1];   // ボール側の倍率（塗った回数別）
+    const MUL_P = [1, 0.7, 0.5, 0.35];   // ピン側の倍率
+    class Grid {
+      constructor() { this.cells = new Uint8Array(GW * GH); this.n = 0; this.ver = 0; }
+      recount() { let n = 0; const c = this.cells; for (let k = 0; k < c.length; k++) if (c[k]) n++; this.n = n; this.ver++; }
+      clear() { this.cells.fill(0); this.recount(); }
+      addAll() { const c = this.cells; for (let k = 0; k < c.length; k++) if (c[k] < MAXC) c[k]++; this.recount(); }
+      // 物理側：接点(x,z)の摩擦倍率
+      mul(kind, x, z) {
+        const t = kind === 'ball' ? MUL_B : MUL_P, c = this.cells;
+        let u = (x + L.half) / (2 * L.half) * GW - 0.5, v = -z / LEN * GH - 0.5;
+        u = u < 0 ? 0 : u > GW - 1 ? GW - 1 : u; v = v < 0 ? 0 : v > GH - 1 ? GH - 1 : v;
+        const i0 = Math.floor(u), j0 = Math.floor(v), i1 = Math.min(i0 + 1, GW - 1), j1 = Math.min(j0 + 1, GH - 1), fu = u - i0, fv = v - j0;
+        const a = t[c[j0 * GW + i0]], b = t[c[j0 * GW + i1]], d = t[c[j1 * GW + i0]], e = t[c[j1 * GW + i1]];
+        return (a * (1 - fu) + b * fu) * (1 - fv) + (d * (1 - fu) + e * fu) * fv;
+      }
+      // 編集画面側：画面上の丸い筆（半径r）が線分a→bを通ったマスを塗る／消す。geo＝画面上のレーンの四角 {x0,y0,w,h}
+      // 画面の右がピン側、上がレーンの左。mask＝その一筆で塗ったマス（同じ一筆では1回分まで）
+      paint(geo, a, b, r, mode, mask) {
+        const { x0, y0, w, h } = geo, c = this.cells;
+        const j0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - r - x0) / w * GH - 0.5)), j1 = Math.min(GH - 1, Math.ceil((Math.max(a[0], b[0]) + r - x0) / w * GH - 0.5));
+        const i0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - r - y0) / h * GW - 0.5)), i1 = Math.min(GW - 1, Math.ceil((Math.max(a[1], b[1]) + r - y0) / h * GW - 0.5));
+        const sx = b[0] - a[0], sy = b[1] - a[1], sl = sx * sx + sy * sy;
+        let ch = 0;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const px = x0 + (j + 0.5) / GH * w, py = y0 + (i + 0.5) / GW * h;
+          let t = sl > 0 ? ((px - a[0]) * sx + (py - a[1]) * sy) / sl : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const dx = px - (a[0] + sx * t), dy = py - (a[1] + sy * t);
+          if (dx * dx + dy * dy > r * r) continue;
+          const k = j * GW + i;
+          if (mode === 'wax') { if (!mask[k]) { mask[k] = 1; if (c[k] < MAXC) { c[k]++; ch++; } } }
+          else if (c[k]) { c[k] = 0; ch++; }
+        }
+        if (ch) this.recount();
+        return ch;
+      }
+      // 記録用：塗り面積（%）と回数別の内訳
+      summary() {
+        const c = this.cells, cnt = [0, 0, 0, 0];
+        for (let k = 0; k < c.length; k++) cnt[c[k]]++;
+        const pc = v => v ? Math.max(1, Math.round(v / c.length * 100)) : 0;
+        return { pct: pc(cnt[1] + cnt[2] + cnt[3]), c1: pc(cnt[1]), c2: pc(cnt[2]), c3: pc(cnt[3]) };
+      }
+      // 履歴用：投げた時点の塗り方（同じ状態の間は同じ文字列を使い回す）
+      snap() { if (this._sv !== this.ver) { this._s = this.encode().rle; this._sv = this.ver; } return this._s; }
+      // 保存：同じ値が続く部分をまとめる（"値:続く数,…"）
+      encode() {
+        const c = this.cells, out = []; let v = c[0], run = 0;
+        for (let k = 0; k < c.length; k++) { if (c[k] === v) run++; else { out.push(v + ':' + run); v = c[k]; run = 1; } }
+        out.push(v + ':' + run);
+        return { v: 1, gw: GW, gh: GH, rle: out.join(',') };
+      }
+      decode(o) {
+        if (!o || o.v !== 1 || o.gw !== GW || o.gh !== GH || typeof o.rle !== 'string') return false;
+        const tmp = new Uint8Array(GW * GH); let k = 0;
+        for (const part of o.rle.split(',')) {
+          const m = /^([0-3]):(\d+)$/.exec(part); if (!m) return false;
+          const run = +m[2]; if (k + run > tmp.length) return false;
+          tmp.fill(+m[1], k, k + run); k += run;
+        }
+        if (k !== tmp.length) return false;
+        this.cells.set(tmp); this.recount(); return true;
+      }
+    }
+    return { Grid, GW, GH, MAXC, MUL_B, MUL_P };
+  })();
+
+  // 設計から物理の物体を作る。物体の座標＝主軸、原点＝重心
+  function makeBallBody(design) {
+    const pr = BALL.compute(design), V = pr.axes, c = pr.com, r = L.ballR;
+    // 球の中心は重心から -com。主軸座標に直す（Vᵀ·(-com)）
+    const off = [0, 1, 2].map(k => -(V[0][k] * c[0] + V[1][k] * c[1] + V[2][k] * c[2]));
+    const b = new Body({ kind: 'ball', mass: pr.mass, inertia: pr.principal, spheres: [{ c: off, r }], bound: r + Math.hypot(...c), canSleep: false, linDamp: 0.02, angDamp: 0.02, gyro: true });
+    b.design = BALL.clone(design); b.props = pr; b.q0 = BALL.quatFromMat(V); b.com0 = c;
+    return b;
+  }
+
+  class Game {
+    constructor() {
+      this.world = new World();
+      this.wax = new WAX.Grid(); this.world.wax = this.wax;
+      this.world.pairMat = (a, b) => (a.kind === 'ball' || b.kind === 'ball') ? { mu: 0.12, e: 0.55 } : { mu: 0.25, e: 0.45 };
+      this.buildLane();
+      this.pins = PIN_SPOTS.map((s, i) => {
+        const p = new Body({ kind: 'pin', mass: L.pinM, inertia: [0.016, 0.0017, 0.016], spheres: pinSpheres(), bound: 0.25, linDamp: 0.15, angDamp: 0.5 });
+        p.num = i + 1; this.world.bodies.push(p); return p;
+      });
+      this.setBall(BALL.PRESETS[0]);
+      this.setMode('gutter');
+      this.newGame();
+    }
+    buildLane() {
+      const w = this.world, H = L.half, O = L.gutterOut;
+      w.addBox([-H, -0.1, 0], [H, 0, 6], MAT.approach);
+      w.addBox([-H, -0.1, L.oilEnd], [H, 0, 0], MAT.oil).waxable = true;
+      w.addBox([-H, -0.1, L.end], [H, 0, L.oilEnd], MAT.dry).waxable = true;
+      for (const s of [-1, 1]) {
+        const g = w.addBox(s < 0 ? [-O, -0.2, L.end] : [H, -0.2, L.end], s < 0 ? [-H, -0.085, 0.3] : [O, -0.085, 0.3], MAT.gutter); g.tag = 'gutter';
+        w.addBox(s < 0 ? [-O - 0.1, -0.2, -21.2] : [O, -0.2, -21.2], s < 0 ? [-O, 0.6, 0.3] : [O + 0.1, 0.6, 0.3], MAT.wall);
+        const bp = w.addBox(s < 0 ? [-H - 0.12, -0.1, -18.0] : [H + 0.002, -0.1, -18.0], s < 0 ? [-H - 0.002, 0.4, 0.3] : [H + 0.12, 0.4, 0.3], MAT.bumper);
+        bp.tag = 'bumper'; bp.side = s;
+      }
+      w.addBox([-1.2, -0.7, -21.2], [1.2, -0.45, L.end], MAT.pit);
+      w.addBox([-1.2, -0.7, -21.4], [1.2, 1.2, -20.8], MAT.cushion);
+      this.bumpers = w.boxes.filter(b => b.tag === 'bumper');
+    }
+    // 'gutter'：ガーターあり / 'bumper'：ガーター防止 / 'pinball'：強く跳ね返るバンパー
+    setMode(m) {
+      this.mode = m; this.gutterOn = m === 'gutter';
+      for (const b of this.bumpers) { b.on = m !== 'gutter'; b.mat = m === 'pinball' ? MAT.pinball : MAT.bumper; }
+    }
+    setGutter(on) { this.setMode(on ? 'gutter' : 'bumper'); }
+    setBall(design) {
+      const old = this.ball, b = makeBallBody(design);
+      b.onContact = (bx) => {
+        const sh = this.shot; if (!sh) return;
+        if (bx.tag === 'gutter') { if (!sh.gutter) sh.gutterAfter = sh.reached; sh.gutter = true; }
+        if (bx.tag === 'bumper') { if (sh.t - sh.lastBump > 0.15) sh.bumps++; sh.lastBump = sh.t; }
+      };
+      b.onHit = (o) => { if (o.kind === 'pin') this.shot.reached = true; };
+      const i = this.world.bodies.indexOf(old);
+      if (i >= 0) this.world.bodies[i] = b; else this.world.bodies.push(b);
+      this.ball = b;
+      if (this.ballX !== undefined) this.placeBall(this.ballX);
+      return b;
+    }
+
+    // --- 進行 ---
+    newGame() {
+      this.rolls = []; this.rollModes = []; this.log = []; this.frame = 0; this.roll = 0; this.f10 = [];
+      this.over = false; this.strikeRun = 0; this.pending = null; this.shot = null;
+      this.rack(); this.placeBall(0);
+      this.state = 'aim';
+    }
+    rack() {
+      this.pins.forEach((p, i) => {
+        p.active = true; p.p = [PIN_SPOTS[i][0], L.pinCom + 0.0005, PIN_SPOTS[i][1]];
+        p.q = { x: 0, y: 0, z: 0, w: 1 }; p.v = [0, 0, 0]; p.w = [0, 0, 0]; p.update(); p.sleep();
+      });
+    }
+    placeBall(x) {
+      const b = this.ball; b.active = true;
+      const c = b.com0;
+      b.p = [x + c[0], L.ballR + c[1], c[2]]; b.q = { ...b.q0 }; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.update();
+      this.ballX = x;
+    }
+    standing(p) {
+      if (!p.active) return false;
+      const u = p.up(); if (u[1] < 0.87) return false;
+      const by = p.p[1] - u[1] * L.pinCom;
+      return by > -0.03 && Math.abs(p.p[0]) < L.half + 0.02 && p.p[2] > L.end;
+    }
+    standingCount() { return this.pins.filter(p => this.standing(p)).length; }
+
+    // 投球：x=開始位置, speed[m/s], angle[度]（右が正）, hook[rad/s]（右に曲がるのが正）, back[rad/s]（逆回転）
+    throwBall({ x = this.ballX, speed = 7, angle = 0, hook = 0, back = 0 } = {}) {
+      if (this.state !== 'aim') return;
+      if (this.ball.props.mass > 30) return;
+      this.tidy();
+      this.placeBall(x);
+      const speedIn = speed;
+      speed = Math.min(13, speed * BALL.speedFactor(this.ball.props.mass));
+      const a = angle * Math.PI / 180, b = this.ball;
+      b.v = [speed * Math.sin(a), 0, -speed * Math.cos(a)];
+      // 前転の角速度（滑りながら徐々に転がりへ移る）
+      const roll = speed / L.ballR;
+      b.w = [back > 0 ? back : -roll * 0.25, 0, -hook];
+      this.shot = { opts: { ...arguments[0], x, speed, speedIn, angle, hook, back }, ball: { name: this.ball.design.name, mass: this.ball.props.mass, com: this.ball.com0.slice(), design: BALL.clone(this.ball.design) }, beforeNums: this.pins.filter(p => this.standing(p)).map(p => p.num), mode: this.mode, wax: this.wax.n ? this.wax.summary() : null, waxMap: this.wax.n ? this.wax.snap() : null, t: 0, before: this.standingCount(), gutter: false, reached: false, ballDone: false, endT: 0, reason: '', minZ: 0, maxBack: 0, bumps: 0, lastBump: -1, retreat: false, welcome: false, skipped: false, gutterAfter: false, pinBounce: false, hops: 0, hopMax: 0, air: false, path: [] };
+      this.state = 'rolling';
+    }
+
+    // ボールの最下点が、床に対して滑っている速さ
+    slipSpeed() {
+      const b = this.ball, c = b.ws[0];
+      const rx = c[0] - b.p[0], ry = c[1] - L.ballR - b.p[1], rz = c[2] - b.p[2], w = b.w;
+      return Math.hypot(b.v[0] + w[1] * rz - w[2] * ry, b.v[2] + w[0] * ry - w[1] * rx);
+    }
+
+    step(dt) {
+      if (this.state !== 'rolling' && this.state !== 'settling') return null;
+      this.world.step(dt);
+      const s = this.shot, b = this.ball;
+      // 転がり抵抗（遅い球がいつまでも転がらないように）。
+      // 床との接点が滑っていない＝転がっているときだけ効かせる（滑っている逆回転は消さない）
+      if (b.active && b.ws[0][1] < L.ballR + 0.004 && b.ws[0][1] > L.ballR - 0.01 && this.slipSpeed() < 0.15) {
+        const sp = b.speed();
+        if (sp > 1e-6) { const f = Math.max(0, 1 - 0.09 * dt / sp); for (let i = 0; i < 3; i++) { b.v[i] *= f; b.w[i] *= f; } }
+      }
+      s.t += dt;
+      if (s.path.length === 0 || s.t - s.path[s.path.length - 1][3] > 0.03) s.path.push([b.p[0], b.p[1], b.p[2], s.t]);
+      // 跳ね・跳ね返り・逆走の記録
+      if (b.active && this.state === 'rolling') {
+        const cz = b.ws[0][2], cy = b.ws[0][1] - L.ballR;
+        s.minZ = Math.min(s.minZ, cz);
+        if (cz > L.end && Math.abs(b.ws[0][0]) < L.half) {
+          if (!s.air && cy > 0.01) { s.air = true; s.hops++; }
+          else if (s.air && cy < 0.003) s.air = false;
+          if (cy > 0) s.hopMax = Math.max(s.hopMax, cy);
+        }
+        if (b.v[2] > 0.3 && s.reached) s.pinBounce = true;
+        if (b.v[2] > 0.05) {
+          s.maxBack = Math.max(s.maxBack, cz - s.minZ);
+          // 逆走開始（カメラと早送りボタン用）：ピンに当たる前は0.3m、当たったあとは1m戻ったら
+          if (cz - s.minZ > (s.reached ? 1.0 : 0.3)) s.retreat = true;
+        }
+        // 帰還：前へ出たボールが、ファウルラインを越えて手前へ戻った
+        if (!s.welcome && cz > 0 && b.v[2] > 0 && s.minZ < -0.3) { s.welcome = true; s.retreat = true; }
+      }
+      // ピットや場外に落ちたピンは片付ける
+      for (const p of this.pins) if (p.active && ((p.p[2] < L.end - 0.05 && p.p[1] < -0.25) || p.p[1] < -0.6 || Math.abs(p.p[0]) > 1.3)) p.active = false;
+      if (b.active && this.state === 'rolling') {
+        let reason = '';
+        if (b.p[2] < L.end - 0.15 || b.p[1] < -0.35) reason = 'pit';
+        else if (b.p[2] > 1.2 && b.v[2] > 0) reason = 'return';
+        else if (b.speed() < 0.03 && Math.hypot(...b.w) < 0.3) { s.stopT = (s.stopT || 0) + dt; if (s.stopT > 0.6) reason = 'stop'; }
+        else s.stopT = 0;
+        // 手前へ動いている間（逆回転で折り返す途中も含む）は、時間切れにしない
+        const coming = b.v[2] > 0.05 || (b.w[0] > 1 && this.slipSpeed() > 0.15);
+        if (!reason && ((s.t > 20 && !coming) || s.t > 120)) reason = 'timeout';
+        if (s.welcome && reason) reason = 'return';
+        if (reason) { s.reason = reason; s.endT = s.t; this.state = 'settling'; if (reason !== 'stop') { b.active = false; } }
+      } else if (this.state === 'settling') {
+        const moving = this.pins.some(p => p.active && !p.sleeping && (p.up()[1] > 0.5 || p.speed() > 0.25));
+        if ((!moving && s.t - s.endT > 0.8) || s.t - s.endT > 5) return this.finishRoll();
+      }
+      return null;
+    }
+
+    finishRoll() {
+      const s = this.shot, after = this.standingCount();
+      const k = s.before - after;
+      // 立っているピンを静止させる（倒れたピンの片付けは tidy() で、演出の後に行う）
+      const standingNums = [];
+      this.pins.forEach(p => {
+        if (this.standing(p)) { p.v = [0, 0, 0]; p.w = [0, 0, 0]; p.sleep(); standingNums.push(p.num); }
+      });
+      this.rolls.push(k); this.rollModes.push(s.mode);
+      const res = { k, standing: standingNums, gutter: s.gutter && k === 0, reason: s.reason, frame: this.frame, roll: this.roll, marks: [] };
+      let reset = false;
+      if (this.frame < 9) {
+        if (this.roll === 0) {
+          if (k === 10) { res.marks.push('STRIKE'); reset = true; this.frame++; }
+          else { this.roll = 1; if (this.isSplit(standingNums)) res.marks.push('SPLIT'); }
+        } else {
+          if (s.before === k && k > 0) res.marks.push('SPARE');
+          reset = true; this.frame++; this.roll = 0;
+        }
+      } else {
+        this.f10.push(k);
+        const f = this.f10;
+        if (this.roll === 0) {
+          if (k === 10) { res.marks.push('STRIKE'); reset = true; } else if (this.isSplit(standingNums)) res.marks.push('SPLIT');
+          this.roll = 1;
+        } else if (this.roll === 1) {
+          if (f[0] === 10) { if (k === 10) { res.marks.push('STRIKE'); reset = true; } }
+          else if (f[0] + k === 10) { res.marks.push('SPARE'); reset = true; }
+          if (f[0] === 10 || f[0] + k === 10) this.roll = 2; else this.over = true;
+        } else {
+          if (k === 10 && s.before === 10) res.marks.push('STRIKE');
+          else if (s.before === k && k > 0) res.marks.push('SPARE');
+          this.over = true;
+        }
+      }
+      // 連続ストライク
+      if (res.marks.includes('STRIKE')) {
+        this.strikeRun++;
+        if (this.strikeRun === 2) res.marks[res.marks.indexOf('STRIKE')] = 'DOUBLE';
+        if (this.strikeRun >= 3) res.marks[res.marks.indexOf('STRIKE')] = 'TURKEY';
+      } else this.strikeRun = 0;
+      if (res.gutter) res.marks.push('GUTTER');
+      if (this.over && this.rolls.length === 12 && this.rolls.every(r => r === 10)) res.marks = ['PERFECT'];
+      // 記録（ゲーム後の振り返り用）
+      const extra = [];
+      if (s.welcome) extra.push('WELCOME BACK');
+      else if (s.maxBack > 0.3) extra.push('RETURN');
+      else if ((s.reason === 'stop' || s.reason === 'timeout') && !s.reached) extra.push('STOP');
+      res.marks.push(...extra);
+      const at = zz => { const P = s.path; for (let i = 1; i < P.length; i++) if (P[i][2] <= zz && P[i - 1][2] > zz) { const f = (zz - P[i - 1][2]) / (P[i][2] - P[i - 1][2]); return P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f; } return null; };
+      this.log.push({
+        frame: res.frame, roll: res.roll, k, before: s.beforeNums, after: standingNums, marks: res.marks.slice(),
+        mode: s.mode, wax: s.wax, waxMap: s.waxMap, opts: s.opts, ball: s.ball, reason: s.reason, gutter: s.gutter, reached: s.reached,
+        ev: { gutterAfter: s.gutter && s.gutterAfter, pinBounce: s.pinBounce, hops: s.hops, hopMax: s.hopMax, bumps: s.bumps, back: s.maxBack, welcome: s.welcome, skipped: s.skipped },
+        cross: { 6: at(-6), 12: at(-12), 18: at(-18) },
+        path: s.path.filter(q => q[2] > L.end - 0.1 && q[1] > -0.3 && q[2] < 1.5).map(q => [q[0], q[2]]),
+      });
+      this.pending = { reset, keep: standingNums };
+      this.state = this.over ? 'over' : 'aim';
+      res.over = this.over;
+      res.bumps = s.bumps; res.welcome = s.welcome;
+      return res;
+    }
+    // 倒れたピンを片付け、必要なら並べ直し、ボールを戻す
+    tidy() {
+      const t = this.pending; if (!t) return;
+      this.pending = null;
+      this.pins.forEach(p => { if (!t.keep.includes(p.num)) p.active = false; });
+      if (t.reset) this.rack();
+      this.placeBall(this.ballX);
+    }
+
+    isSplit(nums) {
+      if (nums.includes(1) || nums.length < 2) return false;
+      // 隣り合うピンでつながる塊が2つ以上ならスプリット
+      const near = (a, b) => Math.hypot(PIN_SPOTS[a - 1][0] - PIN_SPOTS[b - 1][0], PIN_SPOTS[a - 1][1] - PIN_SPOTS[b - 1][1]) < L.spacing * 1.05;
+      const seen = new Set([nums[0]]), st = [nums[0]];
+      while (st.length) { const a = st.pop(); for (const b of nums) if (!seen.has(b) && near(a, b)) { seen.add(b); st.push(b); } }
+      return seen.size < nums.length;
+    }
+
+    // スコア表（フレームごとの記号と累計）
+    scoreSheet() {
+      const r = this.rolls, frames = [];
+      let i = 0, total = 0;
+      for (let f = 0; f < 10; f++) {
+        const fr = { marks: [], total: null, from: i, n: 0 };
+        if (f < 9) {
+          if (i >= r.length) { frames.push(fr); continue; }
+          if (r[i] === 10) {
+            fr.marks = ['', 'X']; fr.n = 1;
+            if (r[i + 2] !== undefined) { total += 10 + r[i + 1] + r[i + 2]; fr.total = total; }
+            i += 1;
+          } else {
+            fr.marks = [mk(r[i])]; fr.n = r[i + 1] !== undefined ? 2 : 1;
+            if (r[i + 1] !== undefined) {
+              if (r[i] + r[i + 1] === 10) { fr.marks.push('/'); if (r[i + 2] !== undefined) { total += 10 + r[i + 2]; fr.total = total; } }
+              else { fr.marks.push(mk(r[i + 1])); total += r[i] + r[i + 1]; fr.total = total; }
+            }
+            i += 2;
+          }
+        } else {
+          fr.n = r.length - i;
+          const t = r.slice(i), m = [], X = n => n === 10 ? 'X' : mk(n);
+          if (t.length > 0) m.push(X(t[0]));
+          if (t.length > 1) m.push(t[0] === 10 ? X(t[1]) : (t[0] + t[1] === 10 ? '/' : mk(t[1])));
+          if (t.length > 2) m.push(t[0] === 10 && t[1] !== 10 ? (t[1] + t[2] === 10 ? '/' : mk(t[2])) : X(t[2]));
+          fr.marks = m;
+          if (this.over) { total += t.reduce((a, b) => a + b, 0); fr.total = total; }
+        }
+        frames.push(fr);
+      }
+      return frames;
+      function mk(n) { return n === 0 ? '-' : String(n); }
+    }
+    totalScore() { const s = this.scoreSheet(); let t = 0; for (const f of s) if (f.total !== null) t = f.total; return t; }
+  }
+  return { Game, L, PIN_SPOTS, WAX };
+})();
+if (typeof module !== 'undefined') module.exports = GAME;
+
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const { Game, L, PIN_SPOTS } = GAME;
+const game = new Game();
+const $ = id => document.getElementById(id);
+const DEBUG = /debug/.test(location.search + location.hash);
+
+// ---------- 描画の準備 ----------
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+stage.insertBefore(renderer.domElement, stage.firstChild);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1222);
+scene.fog = new THREE.Fog(0x0d1222, 18, 34);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 60);
+
+scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x302a20, 0.75));
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.6);
+sun.position.set(0.8, 9, -5);
+sun.target.position.set(0, 0, -9.5);
+scene.add(sun, sun.target);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 4096);
+Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 13, bottom: -13, near: 1, far: 25 });
+sun.shadow.bias = -0.0004;
+sun.shadow.camera.updateProjectionMatrix();
+const deckLight = new THREE.PointLight(0xffffff, 18, 7, 1.5);
+deckLight.position.set(0, 2.2, -17.6);
+scene.add(deckLight);
+
+const redraws = [];
+const texCanvas = new WeakMap();
+function canvasTex(w, h, draw, redraw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  texCanvas.set(t, c);
+  if (redraw) redraws.push(() => { draw(c.getContext('2d'), w, h); t.needsUpdate = true; });
+  return t;
+}
+
+// レーン（39枚の板、スパット矢印、ドット）
+const laneLen = -L.end;
+const laneTex = canvasTex(512, 4096, (g, w, h) => {
+  for (let i = 0; i < 39; i++) {
+    const t = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+    const l = 66 + Math.abs(t) * 10;
+    g.fillStyle = `hsl(32,52%,${l}%)`; g.fillRect(i * w / 39, 0, w / 39 + 1, h);
+    g.fillStyle = 'rgba(120,70,30,.12)';
+    for (let k = 0; k < 30; k++) g.fillRect(i * w / 39 + Math.random() * w / 39, Math.random() * h, 1, 40 + Math.random() * 200);
+  }
+  g.fillStyle = 'rgba(90,50,20,.35)';
+  for (let i = 1; i < 39; i++) g.fillRect(i * w / 39, 0, 1, h);
+  const zy = z => (1 + z / laneLen) * h, bx = b => (b - 0.5) * w / 39;
+  // 矢印（約4.6m付近）
+  g.fillStyle = '#5b2a1a';
+  for (const b of [5, 10, 15, 20, 25, 30, 35]) {
+    const off = Math.abs(b - 20) / 5 * 0.15, y = zy(-4.6 + off), x = w - bx(b);
+    g.beginPath(); g.moveTo(x, y - 60); g.lineTo(x - 7, y); g.lineTo(x + 7, y); g.closePath(); g.fill();
+  }
+  for (const b of [3, 5, 8, 11, 14, 26, 29, 32, 35, 37]) { g.beginPath(); g.arc(w - bx(b), zy(-2.1), 3, 0, 7); g.fill(); }
+  // ピンの位置の印
+  g.fillStyle = 'rgba(80,40,20,.5)';
+  for (const [px, pz] of PIN_SPOTS) { g.beginPath(); g.arc((px / (2 * L.half) + 0.5) * w, zy(pz), 4, 0, 7); g.fill(); }
+});
+const laneMat = new THREE.MeshStandardMaterial({ map: laneTex, roughness: 0.25, metalness: 0 });
+const lane = new THREE.Mesh(new THREE.PlaneGeometry(2 * L.half, laneLen), laneMat);
+lane.rotation.x = -Math.PI / 2; lane.position.set(0, 0, -laneLen / 2); lane.receiveShadow = true;
+scene.add(lane);
+
+// ---------- ワックスのつや（塗った場所に薄い水色） ----------
+const waxCanvas = document.createElement('canvas'); waxCanvas.width = GAME.WAX.GW; waxCanvas.height = GAME.WAX.GH;
+const waxTex = new THREE.CanvasTexture(waxCanvas); waxTex.colorSpace = THREE.SRGBColorSpace;
+const waxMesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * L.half, laneLen), new THREE.MeshBasicMaterial({ map: waxTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+waxMesh.rotation.x = -Math.PI / 2; waxMesh.position.set(0, 0.002, -laneLen / 2); waxMesh.renderOrder = 2; waxMesh.visible = false;
+scene.add(waxMesh);
+const WAX_GLOSS = [0, 0.2, 0.34, 0.5];
+function updateWaxTex() {
+  const { GW, GH } = GAME.WAX, g = waxCanvas.getContext('2d'), im = g.createImageData(GW, GH), c = game.wax.cells;
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const v = c[j * GW + i], o = ((GH - 1 - j) * GW + i) * 4; // 画像の上端＝ピン側
+    im.data[o] = 150; im.data[o + 1] = 226; im.data[o + 2] = 247; im.data[o + 3] = Math.round(WAX_GLOSS[v] * 255);
+  }
+  g.putImageData(im, 0, 0); waxTex.needsUpdate = true; waxMesh.visible = game.wax.n > 0;
+}
+function syncWaxBtn() {
+  const c = document.getElementById('waxCap'); if (!c) return;
+  c.lastElementChild.textContent = game.wax.n ? `塗布 ${game.wax.summary().pct}%` : 'なし';
+}
+function saveWax() { try { if (game.wax.n) localStorage.setItem('sb-lane', JSON.stringify(game.wax.encode())); else localStorage.removeItem('sb-lane'); } catch (e) {} }
+try { const sv = JSON.parse(localStorage.getItem('sb-lane') || 'null'); if (sv) game.wax.decode(sv); } catch (e) {}
+updateWaxTex(); syncWaxBtn();
+const apprTex = canvasTex(256, 512, (g, w, h) => {
+  for (let i = 0; i < 39; i++) { g.fillStyle = `hsl(30,40%,${52 + (i * 7 % 5) * 2}%)`; g.fillRect(i * w / 39, 0, w / 39 + 1, h); }
+  g.fillStyle = '#3a2214'; for (const b of [3, 5, 8, 11, 14, 20, 26, 29, 32, 35, 37]) { g.beginPath(); g.arc(w - (b - 0.5) * w / 39, h * 0.12, 2.5, 0, 7); g.fill(); }
+});
+const appr = new THREE.Mesh(new THREE.PlaneGeometry(2 * L.half, 6), new THREE.MeshStandardMaterial({ map: apprTex, roughness: 0.6 }));
+appr.rotation.x = -Math.PI / 2; appr.position.set(0, 0, 3); appr.receiveShadow = true; scene.add(appr);
+const foul = new THREE.Mesh(new THREE.PlaneGeometry(2 * L.gutterOut + 0.2, 0.02), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+foul.rotation.x = -Math.PI / 2; foul.position.set(0, 0.001, 0); scene.add(foul);
+
+// ガーター・壁
+const gutMat = new THREE.MeshStandardMaterial({ color: 0x3a4052, roughness: 0.5, metalness: 0.4 });
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b2340, roughness: 0.8 });
+for (const s of [-1, 1]) {
+  const gw = L.gutterOut - L.half;
+  const g = new THREE.Mesh(new THREE.CylinderGeometry(gw / 2, gw / 2, laneLen + 0.3, 16, 1, true, -Math.PI / 2, Math.PI), gutMat);
+  g.rotation.x = Math.PI / 2; g.rotation.y = 0; g.scale.set(1, 1, 0.55);
+  g.position.set(s * (L.half + gw / 2), -0.015, -laneLen / 2 + 0.15); g.receiveShadow = true;
+  gutMat.side = THREE.DoubleSide; scene.add(g);
+  const w = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.25, 21.5), wallMat);
+  w.position.set(s * (L.gutterOut + 0.05), 0.0, -9.6); scene.add(w);
+  const kick = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 2.6), wallMat);
+  kick.position.set(s * (L.gutterOut + 0.05), 0.3, -19.6); scene.add(kick);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(3, 26), new THREE.MeshStandardMaterial({ color: 0x141a30, roughness: 0.9 }));
+  fl.rotation.x = -Math.PI / 2; fl.position.set(s * (L.gutterOut + 1.6), 0.0, -8); scene.add(fl);
+}
+// バンパー
+const bumperMeshes = [-1, 1].map(s => {
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 18.1, 6, 12), new THREE.MeshStandardMaterial({ color: s < 0 ? 0xff4b4b : 0x5ce0b8, roughness: 0.35 }));
+  m.rotation.x = Math.PI / 2; m.position.set(s * (L.half + 0.06), 0.1, -8.85); m.castShadow = true; scene.add(m); return m;
+});
+// ピットとマスキング
+const pit = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2), new THREE.MeshStandardMaterial({ color: 0x07090f }));
+pit.rotation.x = -Math.PI / 2; pit.position.set(0, -0.45, -20.4); scene.add(pit);
+const maskTex = canvasTex(1024, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#26306a'); gr.addColorStop(1, '#131a3c');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ff4b4b'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(i * 27 + 10, 30, 6, 0, 7); g.fill(); }
+  g.font = '110px Bungee, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#f3f1ea'; g.fillText('SWIPE BOWL', w / 2, 175);
+}, true);
+const mask = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5), new THREE.MeshStandardMaterial({ map: maskTex, emissive: 0xffffff, emissiveMap: maskTex, emissiveIntensity: 0.35 }));
+mask.position.set(0, 1.05, -19.8); scene.add(mask);
+const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), new THREE.MeshStandardMaterial({ color: 0x05070d }));
+back.position.set(0, 0.6, -21.0); scene.add(back);
+
+// ピン（回転体）
+const prof = [[0, 0], [0.026, 0], [0.034, 0.01], [0.045, 0.03], [0.054, 0.055], [0.059, 0.085], [0.0605, 0.114], [0.059, 0.14], [0.054, 0.17], [0.045, 0.2], [0.035, 0.225], [0.027, 0.245], [0.024, 0.254], [0.023, 0.262], [0.0228, 0.271], [0.023, 0.279], [0.024, 0.287], [0.025, 0.295], [0.027, 0.304], [0.03, 0.32], [0.032, 0.335], [0.031, 0.35], [0.027, 0.364], [0.018, 0.376], [0, 0.381]];
+const pinGeo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 20);
+{
+  const pos = pinGeo.attributes.position, col = [];
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i), red = (y > 0.25 && y < 0.272) || (y > 0.284 && y < 0.3);
+    col.push(...(red ? [0.9, 0.08, 0.08] : [0.97, 0.96, 0.93]));
+  }
+  pinGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  pinGeo.translate(0, -L.pinCom, 0);
+}
+const pinMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0 });
+const pinMeshes = game.pins.map(() => { const m = new THREE.Mesh(pinGeo, pinMat); m.castShadow = true; scene.add(m); return m; });
+
+// ボール（回転が見えるよう模様と指穴）。色は設計ごと
+// ボールの外観（模様）。物理には一切影響しない
+const SKINS = [['marble', '大理石'], ['stripe', 'しま'], ['dot', '水玉'], ['star', '星'], ['text', '文字'], ['basket', 'バスケ'], ['baseball', '野球'], ['tennis', 'テニス'], ['billiard', 'ビリヤード'], ['soccer', 'サッカー']];
+const SKIN_IDS = SKINS.map(s => s[0]);
+const SPORT_BASE = { basket: '#e2742c', baseball: '#f3f0e6', tennis: '#c9df3b', soccer: '#f5f5f0' };
+const PCOL = ['#ffffff', '#111111', '#ffd84a', '#ff4b4b', '#5ce0b8', '#ff8fc0', '#7fd4ff', '#ff9a2e'];
+const skinOf = d => (d && d.skin && SKIN_IDS.includes(d.skin.type)) ? d.skin : { type: 'marble' };
+const skinBase = d => SPORT_BASE[skinOf(d).type] || BALL.COLORS[(d && d.color) || 0] || BALL.COLORS[0];
+const hex2rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+function shade(hex, f) { const c = hex2rgb(hex).map(v => Math.max(0, Math.min(255, Math.round(v * f)))); return `rgb(${c})`; }
+const TXTFONT = '"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif';
+
+// 球面の各点（x=-r·cosφ, y=cosθ, z=r·sinφ）の色を決める
+function pixelFill(g, w, h, fn) {
+  const im = g.createImageData(w, h), o = im.data, cl = new Float32Array(w), sl = new Float32Array(w), col = [0, 0, 0];
+  for (let x = 0; x < w; x++) { const t = 2 * Math.PI * (x + 0.5) / w; cl[x] = Math.cos(t); sl[x] = Math.sin(t); }
+  for (let y = 0; y < h; y++) {
+    const t = Math.PI * (y + 0.5) / h, sy = Math.cos(t), r = Math.sin(t);
+    for (let x = 0; x < w; x++) { fn(-r * cl[x], sy, r * sl[x], col); const i = 4 * (y * w + x); o[i] = col[0]; o[i + 1] = col[1]; o[i + 2] = col[2]; o[i + 3] = 255; }
+  }
+  g.putImageData(im, 0, 0);
+}
+// 球面上の点（経度0..1・緯度°）を外から見た向き（右e1・上e2・外向きc）
+function skBasis(lon, lat) {
+  const a = 2 * Math.PI * lon, p = lat * Math.PI / 180;
+  const c = [-Math.cos(a) * Math.cos(p), Math.sin(p), Math.sin(a) * Math.cos(p)];
+  let e2 = [-c[1] * c[0], 1 - c[1] * c[1], -c[1] * c[2]]; const n = Math.hypot(...e2) || 1; e2 = e2.map(v => v / n);
+  const e1 = [e2[1] * c[2] - e2[2] * c[1], e2[2] * c[0] - e2[0] * c[2], e2[0] * c[1] - e2[1] * c[0]];
+  return { c, e1, e2 };
+}
+// 正方形の絵（decal）を球に正射影で貼る
+function decalOver(g, w, h, bases, rho, dc) {
+  const S = dc.width, dd = dc.getContext('2d').getImageData(0, 0, S, S).data, im = g.getImageData(0, 0, w, h), o = im.data;
+  for (let y = 0; y < h; y++) {
+    const t = Math.PI * (y + 0.5) / h, sy = Math.cos(t), r = Math.sin(t);
+    for (let x = 0; x < w; x++) {
+      const a = 2 * Math.PI * (x + 0.5) / w, sx = -r * Math.cos(a), sz = r * Math.sin(a);
+      for (const b of bases) {
+        if (b.c[0] * sx + b.c[1] * sy + b.c[2] * sz < 0.05) continue;
+        const u = (b.e1[0] * sx + b.e1[1] * sy + b.e1[2] * sz) / rho, v = (b.e2[0] * sx + b.e2[1] * sy + b.e2[2] * sz) / rho;
+        if (u <= -1 || u >= 1 || v <= -1 || v >= 1) continue;
+        const k = 4 * (((0.5 - v * 0.5) * S | 0) * S + ((u * 0.5 + 0.5) * S | 0)), al = dd[k + 3] / 255; if (!al) continue;
+        const i = 4 * (y * w + x);
+        for (let c = 0; c < 3; c++) o[i + c] = o[i + c] * (1 - al) + dd[k + c] * al;
+        break;
+      }
+    }
+  }
+  g.putImageData(im, 0, 0);
+}
+function newDecal(S = 512) { const c = document.createElement('canvas'); c.width = c.height = S; return c; }
+const lumOf = hex => { const [r, gg, b] = hex2rgb(hex); return (0.3 * r + 0.59 * gg + 0.11 * b) / 255; };
+function starDecal(fill) {
+  const S = 512, dc = newDecal(S), g = dc.getContext('2d');
+  g.translate(S / 2, S / 2 + S * 0.03); g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = (i % 2 ? 0.19 : 0.46) * S; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  g.closePath(); g.lineJoin = 'round'; g.lineWidth = S * 0.035; g.strokeStyle = lumOf(fill) > 0.5 ? '#000' : '#fff'; g.stroke(); g.fillStyle = fill; g.fill();
+  return dc;
+}
+function textDecal(text, fill, vert) {
+  const S = 512, dc = newDecal(S), g = dc.getContext('2d'), ch = Array.from(text || '').slice(0, 8), n = ch.length;
+  if (!n) return dc;
+  let cols, rows;
+  if (vert) { cols = n > 4 ? 2 : 1; rows = Math.ceil(n / cols); } else { rows = n > 4 ? 2 : 1; cols = Math.ceil(n / rows); }
+  const cell = S * 0.92 / Math.max(cols, rows), f = cell * 0.9;
+  g.font = `bold ${f}px ${TXTFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = f * 0.14;
+  const out = lumOf(fill) > 0.5 ? '#000' : '#fff';
+  ch.forEach((c, i) => {
+    let col, row;
+    if (vert) { const per = rows; col = Math.floor(i / per); row = i % per; col = cols - 1 - col; } else { row = Math.floor(i / cols); col = i % cols; }
+    const rowN = vert ? rows : Math.min(cols, n - row * cols);
+    const x = S / 2 + (vert ? (col - (cols - 1) / 2) : (col - (rowN - 1) / 2)) * cell, y = S / 2 + (row - (rows - 1) / 2) * cell;
+    g.strokeStyle = out; g.strokeText(c, x, y); g.fillStyle = fill; g.fillText(c, x, y);
+  });
+  return dc;
+}
+function discDecal(text) {
+  const S = 512, dc = newDecal(S), g = dc.getContext('2d'), ch = Array.from(text || '').slice(0, 2).join('');
+  g.fillStyle = '#f6f4ec'; g.beginPath(); g.arc(S / 2, S / 2, S * 0.44, 0, 7); g.fill();
+  g.fillStyle = '#111'; g.font = `bold ${ch.length > 1 ? S * 0.4 : S * 0.52}px ${TXTFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, S / 2, S / 2 + S * 0.02);
+  return dc;
+}
+// 野球・テニスの縫い目（球面上の曲線をテクスチャへ）
+function seamCurve(g, w, h, color, width, ticks, tickLen) {
+  const k = 0.35, a = 1 / (1 + k), b = k / (1 + k), c = 2 * Math.sqrt(k) / (1 + k), N = 480, pts = [];
+  let prev = null, off = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = 2 * Math.PI * i / N, x = a * Math.cos(t) + b * Math.cos(3 * t), y = a * Math.sin(t) - b * Math.sin(3 * t), z = c * Math.sin(2 * t);
+    const sx = x, sy = z, sz = y, th = Math.acos(Math.max(-1, Math.min(1, sy)));
+    let tt = Math.atan2(sz, -sx); if (tt < 0) tt += 2 * Math.PI;
+    let px = tt / (2 * Math.PI) * w + off; const py = th / Math.PI * h;
+    if (prev !== null) { while (px - prev > w / 2) { px -= w; off -= w; } while (prev - px > w / 2) { px += w; off += w; } }
+    prev = px; pts.push([px, py]);
+  }
+  g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const sh of [-w, 0, w]) {
+    g.lineWidth = width; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x + sh, y) : g.moveTo(x + sh, y)); g.stroke();
+    if (ticks) {
+      g.lineWidth = width * 0.7; g.beginPath();
+      for (let i = 0; i < ticks; i++) {
+        const j = 1 + Math.floor(i * (N - 2) / ticks), tx = pts[j + 1][0] - pts[j - 1][0], ty = pts[j + 1][1] - pts[j - 1][1], l = Math.hypot(tx, ty) || 1, nx = -ty / l * tickLen, ny = tx / l * tickLen;
+        g.moveTo(pts[j][0] + sh - nx, pts[j][1] - ny); g.lineTo(pts[j][0] + sh + nx, pts[j][1] + ny);
+      }
+      g.stroke();
+    }
+  }
+}
+function drawMarble(g, w, h, col) {
+  const s = w / 1024;
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, col); gr.addColorStop(0.5, shade(col, 0.6)); gr.addColorStop(1, col);
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.globalAlpha = 0.35; g.lineWidth = 10 * s;
+  for (let k = 0; k < 7; k++) {
+    g.strokeStyle = k % 2 ? shade(col, 1.9) : shade(col, 1.5); g.beginPath();
+    for (let x = 0; x <= w; x += 8 * s) g.lineTo(x, h * (0.15 + k * 0.12) + Math.sin(x / w * Math.PI * 4 + k) * 30 * s);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+function drawBallSkin(g, w, h, d) {
+  const s = skinOf(d), base = skinBase(d), c2 = s.c2 || PCOL[0], size = s.size == null ? 0.5 : s.size, k = w / 1024;
+  const flat = () => { g.fillStyle = base; g.fillRect(0, 0, w, h); };
+  const lon = s.lon == null ? 0.75 : s.lon, lat = s.lat || 0;
+  switch (s.type) {
+    case 'stripe': {
+      flat(); const n = 2 * Math.round(2 + 4 * size), bw = w / n; g.fillStyle = c2;
+      for (let i = 1; i < n; i += 2) g.fillRect(i * bw, 0, bw + 0.5, h);
+      break;
+    }
+    case 'dot': {
+      const N = Math.round(90 - 60 * size), P = [], ga = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y); P.push(r * Math.cos(i * ga), y, r * Math.sin(i * ga)); }
+      const rad = Math.sqrt(4 * Math.PI / N) * 0.5 * (0.5 + 0.45 * size), cr = Math.cos(rad), ed = 0.006 + 0.01 * (1 - size), B = hex2rgb(base), C = hex2rgb(c2);
+      pixelFill(g, w, h, (sx, sy, sz, o) => {
+        let best = -1; for (let i = 0; i < P.length; i += 3) { const v = P[i] * sx + P[i + 1] * sy + P[i + 2] * sz; if (v > best) best = v; }
+        const m = clamp01((best - cr) / ed + 0.5);
+        for (let c = 0; c < 3; c++) o[c] = B[c] + (C[c] - B[c]) * m;
+      });
+      break;
+    }
+    case 'star': flat(); decalOver(g, w, h, [skBasis(lon, lat)], 0.28 + 0.5 * size, starDecal(c2)); break;
+    case 'text': flat(); decalOver(g, w, h, [skBasis(lon, lat)], 0.3 + 0.45 * size, textDecal(s.text, c2, s.vert)); break;
+    case 'billiard': flat(); decalOver(g, w, h, [skBasis(lon, lat)], 0.3 + 0.4 * size, discDecal(s.text || '8')); break;
+    case 'basket': {
+      const B = hex2rgb(base), K = [26, 22, 20], lw = 0.016, aa = 0.004, c0 = Math.cos(1.1);
+      pixelFill(g, w, h, (sx, sy, sz, o) => {
+        const d1 = Math.min(Math.abs(sx), Math.abs(sy), Math.abs(Math.abs(sx) - c0) * 1.12), m = clamp01((d1 - lw) / (2 * aa) + 0.5);
+        for (let c = 0; c < 3; c++) o[c] = K[c] + (B[c] - K[c]) * m;
+      });
+      break;
+    }
+    case 'baseball': flat(); seamCurve(g, w, h, '#c4281d', 5 * k, 100, 11 * k); break;
+    case 'tennis': flat(); seamCurve(g, w, h, '#f6f6ef', 15 * k, 0, 0); break;
+    case 'soccer': drawSoccerSkin(g, w, h, { type: 'soccer', base: base, color: '#191919' }); break;
+    default: drawMarble(g, w, h, base);
+  }
+}
+
+// ---- ガヤGPT作（サッカー柄）そのまま ----
+// Standalone Canvas 2D renderer. Call for skin.type === 'soccer'.
+function drawSoccerSkin(ctx, w, h, skin = {}) {
+  if (skin.type !== 'soccer') return false;
+  const phi = (1 + Math.sqrt(5)) / 2;
+  const V = [];
+  for (const a of [-1, 1]) for (const b of [-phi, phi]) {
+    V.push([0,a,b], [a,b,0], [b,0,a]);
+  }
+  const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const unit = a => { const n = Math.hypot(...a); return a.map(x=>x/n); };
+  const pent = V.map(unit), hex = [];
+  const adjacent = (a,b) => Math.abs(a.reduce((s,x,i)=>s+(x-b[i])**2,0)-4)<1e-8;
+  for(let i=0;i<12;i++) for(let j=i+1;j<12;j++) for(let k=j+1;k<12;k++) {
+    if(adjacent(V[i],V[j]) && adjacent(V[j],V[k]) && adjacent(V[k],V[i]))
+      hex.push(unit(V[i].map((x,l)=>x+V[j][l]+V[k][l])));
+  }
+  // Plane distances of the truncated icosahedron, from actual face vertices.
+  const j = V.findIndex((v,i)=>i!==0 && adjacent(V[0],v));
+  const cut = V[0].map((x,l)=>(2*x+V[j][l])/3);
+  const dp = dot(pent[0],cut);
+  const dh = Math.max(...hex.map(n=>dot(n,cut)));
+  const planes = [...pent.map(n=>n.map(x=>x/dp)), ...hex.map(n=>n.map(x=>x/dh))];
+  // A ray hits the face with the greatest normal·ray / plane distance.
+  // Paint via inverse spherical mapping: no polygon seam clipping needed.
+  const rgb = (value, fallback) => {
+    const m = /^#([0-9a-f]{6})$/i.exec(value || '');
+    return m ? [0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)) : fallback;
+  };
+  const light = rgb(skin.base,[245,245,240]);
+  const dark = rgb(skin.color,[25,25,28]);
+  const seam = [65,65,65];
+  const im = ctx.createImageData(w,h), out = im.data;
+  const lon = Array.from({length:w},(_,x)=>{const t=2*Math.PI*(x+.5)/w;return [Math.cos(t),Math.sin(t)];});
+  const line = .0035, aa = .0018;
+  for(let y=0;y<h;y++) {
+    const t=Math.PI*(y+.5)/h, sy=Math.cos(t), r=Math.sin(t);
+    for(let x=0;x<w;x++) {
+      const sx=-r*lon[x][0], sz=r*lon[x][1];
+      let best=-Infinity, second=-Infinity, face=-1, other=-1;
+      for(let f=0;f<planes.length;f++) {
+        const p=planes[f], d=p[0]*sx+p[1]*sy+p[2]*sz;
+        if(d>best){second=best;other=face;best=d;face=f;}
+        else if(d>second){second=d;other=f;}
+      }
+      const p=planes[face], q=planes[other];
+      const gap=(best-second)/Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]);
+      const mix=Math.max(0,Math.min(1,(gap-line+aa)/(2*aa)));
+      const col=face<12?dark:light, i=4*(y*w+x);
+      for(let c=0;c<3;c++)out[i+c]=Math.round(seam[c]*(1-mix)+col[c]*mix);
+      out[i+3]=255;
+    }
+  }
+  ctx.putImageData(im,0,0);
+  return true;
+}
+
+// 画面に飛んでくるボール：実際のボールの模様（指穴側）を球に貼って陰影をつける
+function crashBallImg() {
+  try {
+    const src = texCanvas.get(ballTex); if (!src || !src.getContext) return null;
+    const tw = src.width, th = src.height, td = src.getContext('2d').getImageData(0, 0, tw, th).data;
+    const S = 384, cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const cg = cv.getContext('2d'), im = cg.createImageData(S, S), o = im.data, B = skBasis(0.25, 0);
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+      const u = (px + 0.5) / S * 2 - 1, v = 1 - (py + 0.5) / S * 2, q = u * u + v * v; if (q >= 1) continue;
+      const w = Math.sqrt(1 - q), dx = u * B.e1[0] + v * B.e2[0] + w * B.c[0], dy = u * B.e1[1] + v * B.e2[1] + w * B.c[1], dz = u * B.e1[2] + v * B.e2[2] + w * B.c[2];
+      let tt = Math.atan2(dz, -dx); if (tt < 0) tt += 2 * Math.PI;
+      const ti = 4 * (Math.min(th - 1, Math.floor(Math.acos(Math.max(-1, Math.min(1, dy))) / Math.PI * th)) * tw + Math.min(tw - 1, Math.floor(tt / (2 * Math.PI) * tw)));
+      const lam = Math.max(0, -0.45 * u + 0.5 * v + 0.75 * w), sh = (0.2 + 0.85 * lam) * (0.45 + 0.55 * w), sp = Math.pow(lam, 24) * 150, k = 4 * (py * S + px);
+      for (let c = 0; c < 3; c++) o[k + c] = Math.min(255, td[ti + c] * sh + sp);
+      const e = Math.min(1, (1 - Math.sqrt(q)) * S * 0.5); o[k + 3] = 255 * e;
+    }
+    cg.putImageData(im, 0, 0); return cv;
+  } catch (e) { return null; }
+}
+function renderBall(g, w, h, d) {
+  const k = w / 1024;
+  drawBallSkin(g, w, h, d);
+  g.globalAlpha = 1; g.fillStyle = '#0a0a14';
+  for (const [x, y, r] of [[0.23, 0.42, 22], [0.27, 0.42, 22], [0.25, 0.58, 26]]) { g.beginPath(); g.ellipse(x * w, y * h, r * k, r * k, 0, 0, 7); g.fill(); }
+  if (skinOf(d).type === 'marble') { g.fillStyle = '#ffffff'; g.font = `bold ${54 * k}px Bungee, sans-serif`; g.textAlign = 'center'; g.fillText('SB', 0.75 * w, 0.54 * h); }
+}
+function skinDesc(d) {
+  const s = skinOf(d), n = (SKINS.find(x => x[0] === s.type) || [0, '大理石'])[1];
+  if (s.type === 'text') return `${n}「${s.text || ''}」${s.vert ? '（縦書き）' : ''}`;
+  if (s.type === 'billiard') return `${n} ${s.text || '8'}番`;
+  if (['stripe', 'dot', 'star'].includes(s.type)) return `${n} 模様色${s.c2 || PCOL[0]} 大きさ${(s.size == null ? 0.5 : s.size).toFixed(2)}`;
+  return n;
+}
+let texDesign = BALL.PRESETS[0], ballKey = null, ballCol = BALL.COLORS[0];
+const ballTex = canvasTex(1024, 512, (g, w, h) => renderBall(g, w, h, texDesign), true);
+const redrawBall = redraws[redraws.length - 1];
+const ballMat = new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.12, metalness: 0.1, transparent: true });
+const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(L.ballR, 40, 24), ballMat);
+ballMesh.castShadow = true;
+// 外側＝物理の物体（重心・主軸）、内側＝設計の座標（球の中心）
+const ballOuter = new THREE.Group(), ballInner = new THREE.Group();
+ballInner.add(ballMesh); ballOuter.add(ballInner); scene.add(ballOuter);
+let ballCores = new THREE.Group(); ballInner.add(ballCores);
+let xray = false;
+try { xray = localStorage.getItem('sb-xray') === '1'; } catch (e) {}
+
+// 芯の3Dの形（設計の座標、単位m）
+function coreColor(d) { const t = Math.max(0, Math.min(1, Math.log(d * 10) / Math.log(200))); return new THREE.Color().setHSL(0.11 - t * 0.11, 0.55, 0.78 - t * 0.48); }
+function coreGeo(c) {
+  const a = c.a / 1000, b = c.b / 1000;
+  switch (c.shape) {
+    case 'sphere': return new THREE.SphereGeometry(a, 28, 18);
+    case 'cylinder': return new THREE.CylinderGeometry(a, a, b, 28);
+    case 'cone': return new THREE.ConeGeometry(a, b, 28);
+    case 'ellipsoid': { const g = new THREE.SphereGeometry(1, 28, 18); g.scale(a, b / 2, a); return g; }
+    case 'box': return new THREE.BoxGeometry(2 * a, b, 2 * a);
+  }
+}
+// 外殻の球面で芯を切る（物理は球の外側を計算に入れない）。mode 0=球の内側だけ、1=球の外側だけ
+function clipToShell(mat, ref, mode) {
+  const u = { uC: { value: new THREE.Vector3() }, uR: { value: L.ballR }, uM: { value: mode } };
+  mat.userData.clipU = u;
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vWp; uniform vec3 uC; uniform float uR; uniform float uM;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfloat dC = length(vWp - uC); if (uM < 0.5 ? dC > uR : dC <= uR) discard;');
+  };
+  mat.customProgramCacheKey = () => 'clip' + mode;
+  mat.side = THREE.DoubleSide;
+  return mat;
+}
+function buildCores(d, sel = -1, opacity = 1, ref = null, showOut = false) {
+  const grp = new THREE.Group();
+  d.cores.forEach((c, i) => {
+    const mat = new THREE.MeshStandardMaterial({ color: coreColor(c.d), roughness: 0.5, metalness: c.d > 5 ? 0.5 : 0.05, transparent: opacity < 1, opacity, emissive: i === sel ? 0x5ce0b8 : 0x000000, emissiveIntensity: i === sel ? 0.45 : 0 });
+    const M = BALL.coreMat(c), mx = new THREE.Matrix4();
+    mx.makeBasis(new THREE.Vector3(M[0], M[3], M[6]), new THREE.Vector3(M[1], M[4], M[7]), new THREE.Vector3(M[2], M[5], M[8]));
+    const q = new THREE.Quaternion().setFromRotationMatrix(mx);
+    const add = (mt, mode) => {
+      const m = new THREE.Mesh(coreGeo(c), ref ? clipToShell(mt, ref, mode) : mt);
+      m.quaternion.copy(q); m.position.set(c.x / 1000, c.y / 1000, -c.f / 1000);
+      if (ref) m.onBeforeRender = () => {
+        const u = mt.userData.clipU; ref.updateWorldMatrix(true, false);
+        u.uC.value.setFromMatrixPosition(ref.matrixWorld); u.uR.value = L.ballR * ref.matrixWorld.getMaxScaleOnAxis();
+      };
+      grp.add(m); return m;
+    };
+    add(mat, 0);
+    if (showOut) {   // BALL LAB：はみ出した部分は、薄い赤の半透明（計算に入らない部分）
+      const red = new THREE.MeshStandardMaterial({ color: 0xff5a5a, roughness: 0.6, transparent: true, opacity: 0.38, depthWrite: false });
+      add(red, 1).renderOrder = 5;
+    }
+  });
+  return grp;
+}
+function syncBallMesh() {
+  const b = game.ball, c = b.spheres[0].c, q = b.q0;
+  ballInner.position.set(c[0], c[1], c[2]);
+  ballInner.quaternion.set(-q.x, -q.y, -q.z, q.w);
+  ballInner.remove(ballCores); ballCores = buildCores(b.design, -1, 1, ballInner, false); ballInner.add(ballCores);
+  texDesign = b.design; ballCol = skinBase(b.design); const tk = JSON.stringify([b.design.color, b.design.skin]);
+  if (tk !== ballKey) { ballKey = tk; redrawBall(); }
+  ballMat.opacity = xray ? 0.28 : 1; ballMat.depthWrite = !xray; ballCores.visible = xray;
+  const n = $('ballCap'); if (n) { n.firstElementChild.textContent = b.design.name; n.lastElementChild.textContent = `${b.props.mass.toFixed(1)}kg`; }
+}
+
+// ---------- 画面サイズ ----------
+const trail = $('trail'), tg = trail.getContext('2d');
+let fovReal = 58, camFov = 0, shiftApplied = NaN;
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  fovReal = w / h < 0.75 ? 58 : 45; if (!camFov) camFov = fovReal; camera.fov = camFov; camera.updateProjectionMatrix(); shiftApplied = NaN;
+  trail.width = w * devicePixelRatio; trail.height = h * devicePixelRatio;
+  tg.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+// ---------- スコア表とピン表示 ----------
+const sheetEl = $('sheet');
+function drawSheet() { sheetEl.innerHTML = sheetHTML(false); }
+function sheetHTML(review, sel) {
+  const s = game.scoreSheet();
+  return s.map((f, i) => {
+    const n = i === 9 ? 3 : 2;
+    const ms = i < 9 ? (f.marks.length === 2 && f.marks[1] === 'X' ? ['', 'X'] : f.marks) : f.marks;
+    const cells = Array.from({ length: n }, (_, k) => { const m = ms[k] || ''; return `<span class="${m === 'X' ? 'x' : m === '/' ? 'sp' : ''}">${m}</span>`; }).join('');
+    const md = game.rollModes.slice(f.from, f.from + f.n);
+    const tag = md.includes('pinball') ? '<i class="tp">P</i>' : md.includes('bumper') ? '<i class="tb">B</i>' : '';
+    const cls = review ? (i === sel ? ' cur' : '') : (i === game.frame && !game.over ? ' cur' : '');
+    return `<div class="fr${cls}" data-f="${i}"><div class="n">${i + 1}${tag}</div><div class="m">${cells}</div><div class="t">${f.total ?? ''}</div></div>`;
+  }).join('');
+}
+const pinmap = $('pinmap');
+function drawPinmap() {
+  pinmap.innerHTML = PIN_SPOTS.map(([x, z], i) => {
+    const up = game.standing(game.pins[i]);
+    const cx = 32 + x / L.spacing * 13, cy = 44 - (L.head - z) / (L.spacing * 0.866) * 12.5;
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" fill="${up ? '#f3f1ea' : 'none'}" stroke="${up ? '#ff4b4b' : '#4a5480'}" stroke-width="1.5"/>`;
+  }).join('');
+}
+function drawStatus() {
+  $('status').textContent = game.over ? `合計 ${game.totalScore()}` : `第${game.frame + 1}フレーム ・ ${game.roll + 1}投目`;
+}
+function refresh() { drawSheet(); drawPinmap(); drawStatus(); }
+
+// ---------- 演出 ----------
+const COLORS = { 'WELCOME BACK': '#7fd4ff', STRIKE: '#ff4b4b', DOUBLE: '#ff4b4b', TURKEY: '#ffb340', PERFECT: '#ffd84a', SPARE: '#5ce0b8', GUTTER: '#7f8bb8', SPLIT: '#c58bff', RETURN: '#7fd4ff', STOP: '#7fd4ff' };
+let bannerT = 0;
+function banner(big, sub) {
+  const b = $('banner');
+  b.classList.remove('show'); void b.offsetWidth;
+  b.querySelector('.big').textContent = big; b.querySelector('.sub').textContent = sub || '';
+  b.style.setProperty('--c', COLORS[big] || '#5ce0b8');
+  b.classList.add('show'); b.style.opacity = 1;
+  clearTimeout(bannerT); bannerT = setTimeout(() => b.style.opacity = 0, 1500);
+}
+
+// ---------- スコア演出 ----------
+const FX = (() => {
+  const el = $('fx'), cv = el.querySelector('canvas'), g = cv.getContext('2d'), tx = $('fxText'), crackCv = $('crack');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const PARTY = ['#ff4b4b', '#ffd84a', '#5ce0b8', '#7fd4ff', '#ff5fa8', '#ffffff'];
+  const GOLD = ['#ffd84a', '#fff1a8', '#ffb340', '#ffffff'];
+  const SPECS = {
+    STRIKE: { big: 'STRIKE!', c: '#ff4b4b', dur: 1100, conf: 130, rays: 18, rings: 3, slams: [0.16] },
+    DOUBLE: { big: 'DOUBLE!', c: '#ff4b4b', dur: 1300, conf: 220, rays: 24, rings: 4, slams: [0.16, 0.5] },
+    TURKEY: { big: 'TURKEY!', c: '#ffb340', dur: 1550, conf: 300, rays: 28, rings: 5, slams: [0.16, 0.46, 0.76], works: 4 },
+    SPARE: { big: 'SPARE', c: '#5ce0b8', dur: 850, conf: 36, rays: 0, rings: 1, small: true },
+    PERFECT: { big: 'PERFECT!!', voice: '300点！！！', c: '#ffd84a', dur: 3500, conf: 320, rays: 32, rings: 5, gold: true, works: 9 },
+    PINBALL: { big: 'PINBALL!', c: '#ff5fa8', dur: 1100, rattle: true, conf: 0, rays: 0, rings: 0, balls: 14 },
+    WELCOME: { big: 'WELCOME<br>BACK!!', voice: 'おかえりー！！', c: '#7fd4ff', dur: 1400, conf: 160, rays: 22, rings: 3 },
+    CRASH: { big: '', c: '#ffffff', dur: 750, crash: true },
+  };
+  let queue = [], cur = null, raf = 0, onDone = null;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function size(c, ctx) {
+    const d = Math.min(devicePixelRatio || 1, 2);
+    c.width = innerWidth * d; c.height = innerHeight * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  function start(item) {
+    const sp = SPECS[item.type], W = innerWidth, H = innerHeight, cx = W / 2, cy = H * 0.4;
+    size(cv, g);
+    const cols = sp.gold ? GOLD : PARTY, parts = [], balls = [], works = [];
+    for (let i = 0; i < (sp.conf || 0); i++) {
+      const a = rnd(0, 6.283), v = rnd(0.2, 1.1) * H * 0.7;
+      parts.push({ x: cx, y: cy, vx: Math.cos(a) * v * 0.7, vy: Math.sin(a) * v - H * 0.2, s: rnd(5, 11), r: rnd(0, 6), c: cols[i % cols.length] });
+    }
+    for (let i = 0; i < (sp.balls || 0); i++) balls.push({ x: rnd(20, W - 20), y: rnd(H * 0.15, H * 0.75), vx: (Math.random() < 0.5 ? -1 : 1) * rnd(300, 800), vy: (Math.random() < 0.5 ? -1 : 1) * rnd(300, 800), r: rnd(8, 18), c: i % 2 ? '#7fd4ff' : '#ff5fa8' });
+    for (let i = 0; i < (sp.works || 0); i++) works.push({ x: rnd(W * 0.15, W * 0.85), y: rnd(H * 0.1, H * 0.7), at: 0.25 + i * (sp.slams ? 0.2 : 0.3), c: GOLD[i % 3] });
+    el.className = 'show' + (sp.small ? ' small' : '') + (sp.rattle ? ' rattle' : '');
+    el.style.setProperty('--c', sp.c);
+    tx.querySelector('.big').innerHTML = sp.big;
+    tx.querySelector('.voice').textContent = sp.voice || '';
+    tx.querySelector('.sub').textContent = item.sub || '';
+    cur = { sp, parts, balls, works, t0: performance.now(), last: performance.now() };
+    raf = requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    const { sp, parts, balls, works } = cur, W = innerWidth, H = innerHeight, cx = W / 2, cy = H * 0.4;
+    const t = Math.max(0, now - cur.t0) / 1000, dt = Math.max(0, Math.min(0.05, (now - cur.last) / 1000)); cur.last = now;
+    const D = sp.dur / 1000, fade = Math.min(1, Math.max(0, (D - t) / 0.2));
+    g.clearRect(0, 0, W, H);
+    if (sp.crash) {
+      // ボールが画面へ飛んでくる
+      const k = Math.min(1, t / 0.55), r = 8 + k * k * k * Math.max(W, H) * 0.42;
+      const x = cx, y = H * (0.72 - 0.3 * k);
+      if (cur.cb === undefined) cur.cb = crashBallImg();
+      if (cur.cb) { g.imageSmoothingQuality = 'high'; g.drawImage(cur.cb, x - r, y - r, r * 2, r * 2); }
+      else {
+        const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.15, ballCol); gr.addColorStop(1, '#05060c');
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+        g.fillStyle = '#05060c';
+        for (const [hx, hy] of [[-0.18, -0.12], [0.14, -0.15], [0, 0.2]]) { g.beginPath(); g.arc(x + hx * r, y + hy * r, r * 0.1, 0, 7); g.fill(); }
+      }
+      tx.style.opacity = 0;
+    } else {
+      g.globalAlpha = fade;
+      g.fillStyle = `rgba(6,8,18,${Math.min(0.45, t * 3)})`; g.fillRect(0, 0, W, H);
+      const spin = calm ? 0 : t * 0.5;
+      for (let i = 0; i < (sp.rays || 0); i++) {
+        const a = i / sp.rays * 6.283 + spin, R = Math.min(1, t * 4) * Math.max(W, H);
+        g.fillStyle = sp.c + '38'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, a, a + 3.1416 / sp.rays * 0.8); g.fill();
+      }
+      for (let i = 0; i < (sp.rings || 0); i++) {
+        const k = (t - i * 0.12) / 0.6; if (k <= 0 || k >= 1) continue;
+        g.strokeStyle = sp.c; g.globalAlpha = (1 - k) * fade; g.lineWidth = 12 * (1 - k) + 2;
+        g.beginPath(); g.arc(cx, cy, k * W * 0.75, 0, 7); g.stroke(); g.globalAlpha = fade;
+      }
+      for (const w of works) {
+        const k = (t - w.at) / 0.9; if (k <= 0 || k >= 1) continue;
+        g.fillStyle = w.c; g.globalAlpha = (1 - k) * fade;
+        for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, d = (1 - (1 - k) ** 3) * W * 0.28; g.beginPath(); g.arc(w.x + Math.cos(a) * d, w.y + Math.sin(a) * d + k * k * 40, 4, 0, 7); g.fill(); }
+        g.globalAlpha = fade;
+      }
+      for (const p of parts) {
+        p.vy += H * 0.9 * dt; p.vx *= 1 - 1.2 * dt; p.vy *= 1 - 1.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += 7 * dt;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore();
+      }
+      for (const b of balls) {
+        b.x += b.vx * dt; b.y += b.vy * dt;
+        if (b.x < b.r || b.x > W - b.r) { b.vx *= -1; b.x = Math.max(b.r, Math.min(W - b.r, b.x)); }
+        if (b.y < H * 0.1 || b.y > H * 0.8) { b.vy *= -1; b.y = Math.max(H * 0.1, Math.min(H * 0.8, b.y)); }
+        g.fillStyle = b.c; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill();
+      }
+      g.globalAlpha = 1;
+      const k = Math.min(1, t / 0.25);
+      let pop = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+      let sx = sp.small || t > 0.45 ? 0 : Math.sin(t * 70) * 10 * (0.45 - t), sy = 0, rot = 0;
+      if (sp.slams) { // 大きな文字が手前からドンと落ちてくる。回数でストライク・ダブル・ターキーに差をつける
+        const first = sp.slams[0];
+        pop = t < first ? 3.4 - 2.4 * Math.pow(t / first, 3) : 1; sx = 0;
+        sp.slams.forEach((at, i) => {
+          const u = t - at; if (u < 0) return;
+          if (u < 0.3) {
+            const d = 1 - u / 0.3;
+            pop += (i ? 0.45 : -0.18) * d * d; sx += Math.sin(u * 90) * 16 * d; sy += Math.cos(u * 75) * 11 * d;
+          }
+          const q = u / 0.35; // 着地の衝撃波
+          if (q < 1) { g.strokeStyle = '#fff'; g.globalAlpha = (1 - q) * 0.8; g.lineWidth = 16 * (1 - q) + 1; g.beginPath(); g.ellipse(cx, cy, W * (0.2 + q * 0.7), W * (0.08 + q * 0.3), 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+        });
+      }
+      if (sp.rattle && t < 0.7) { // ガタガタと揺れる
+        const d = 1 - t / 0.7; sx = Math.sin(t * 55) * 22 * d; rot = Math.sin(t * 41) * 9 * d;
+      }
+      if (calm) { pop = 1; sx = sy = rot = 0; }
+      tx.style.transform = `translate(${sx}px,${sy}px) rotate(${rot}deg) scale(${Math.max(0.15, pop)})`;
+      tx.style.opacity = fade;
+    }
+    if (t >= D) { if (sp.crash) showCrack(); next(); return; }
+    raf = requestAnimationFrame(tick);
+  }
+  function next() {
+    cancelAnimationFrame(raf); cur = null;
+    if (queue.length) { start(queue.shift()); return; }
+    el.className = '';
+    const f = onDone; onDone = null; if (f) f();
+  }
+  function showCrack() {
+    const c = crackCv.getContext('2d'), W = innerWidth, H = innerHeight, x = W / 2, y = H * 0.42;
+    crackCv.style.display = 'block'; size(crackCv, c);
+    c.clearRect(0, 0, W, H); c.lineCap = 'round';
+    const N = 15, arms = [];
+    for (let i = 0; i < N; i++) {
+      let a = i / N * 6.283 + rnd(-0.15, 0.15), px = x, py = y, d = 0; const arm = [[x, y]];
+      while (d < Math.hypot(W, H) * 0.65) { const l = rnd(30, 80); d += l; a += rnd(-0.28, 0.28); px += Math.cos(a) * l; py += Math.sin(a) * l; arm.push([px, py]); }
+      arms.push(arm);
+    }
+    const line = (pts, w) => {
+      for (const [col, off, lw] of [['rgba(0,0,0,.65)', 1.5, w + 1.5], ['rgba(235,248,255,.92)', 0, w]]) {
+        c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); pts.forEach(([px, py], i) => i ? c.lineTo(px + off, py + off) : c.moveTo(px + off, py + off)); c.stroke();
+      }
+    };
+    arms.forEach(a => line(a, 1.8));
+    for (const k of [1, 2, 4]) for (let i = 0; i < N; i++) { const a = arms[i], b = arms[(i + 1) % N]; if (a[k] && b[k] && Math.random() < 0.85) line([a[k], b[k]], 1); }
+  }
+  const hideCrack = () => { crackCv.style.display = 'none'; };
+  // ひびは、次に画面に触れたら消える（その1回は投球やボタンにならない）
+  addEventListener('pointerdown', e => {
+    if (crackCv.style.display !== 'block' || cur) return;
+    hideCrack(); e.stopPropagation(); e.preventDefault();
+    const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => removeEventListener('click', eat, { capture: true }), 600);
+  }, { capture: true });
+  // タップでスキップ（指を離したときに次へ）
+  let down = false;
+  el.addEventListener('pointerdown', e => { down = true; e.preventDefault(); });
+  el.addEventListener('click', () => { if (cur && down) { down = false; next(); } });
+  return {
+    play(list, done) { hideCrack(); cancelAnimationFrame(raf); queue = list.slice(); onDone = done || null; down = false; next(); },
+    cancel() { cancelAnimationFrame(raf); queue = []; cur = null; onDone = null; el.className = ''; hideCrack(); },
+    get busy() { return !!cur; },
+  };
+})();
+let fxOn = true;
+try { fxOn = localStorage.getItem('sb-fx') !== '0'; } catch (e) {}
+function showFxBtn() { $('fxBtn').lastChild.textContent = fxOn ? 'ON' : 'OFF'; $('fxBtn').classList.toggle('off', !fxOn); }
+$('fxBtn').onclick = () => { fxOn = !fxOn; try { localStorage.setItem('sb-fx', fxOn ? '1' : '0'); } catch (e) {} showFxBtn(); };
+showFxBtn();
+// 投球待機時の視点：'compact'＝奥行き圧縮（少し引いて望遠）、'real'＝従来のリアル視点
+let viewMode = 'compact';
+try { viewMode = localStorage.getItem('sb-view') === 'real' ? 'real' : 'compact'; } catch (e) {}
+function showView() { $('viewBtn').lastChild.textContent = viewMode === 'compact' ? '圧縮' : 'リアル'; }
+$('viewBtn').onclick = () => { viewMode = viewMode === 'compact' ? 'real' : 'compact'; try { localStorage.setItem('sb-view', viewMode); } catch (e) {} showView(); };
+showView();
+const PINBALL_MIN = 3; // ピンボールでバンパーにこの回数以上当たったら演出
+function fxListFor(r) {
+  const list = [], has = m => r.marks.includes(m), sub = `${r.k}本`;
+  const main = ['PERFECT', 'TURKEY', 'DOUBLE', 'STRIKE', 'SPARE'].find(has);
+  if (main) list.push({ type: main, sub: main === 'SPARE' ? sub : '' });
+  if (r.mode === 'pinball' && r.bumps >= PINBALL_MIN) list.push({ type: 'PINBALL', sub: `バンパー ×${r.bumps}${main ? '' : ' ・ ' + sub}` });
+  if (r.welcome) {
+    list.push({ type: 'WELCOME', sub: main ? '' : sub });
+    if ($('dcrash').checked || Math.random() < 0.1) { list.push({ type: 'CRASH' }); $('dcrash').checked = false; }
+  }
+  return list;
+}
+
+// ---------- 入力（スワイプ） ----------
+let pts = null, lock = false;
+const hint = $('hint');
+// 操作方式：'back'＝バックスイング式、'swipe'＝スワイプ式
+let ctrl = 'back';
+try { ctrl = localStorage.getItem('sb-ctrl') || 'back'; } catch (e) {}
+const HINTS = { back: '手前に引いて溜め → 前へ振って離す', swipe: '上へスワイプで投球 ・ 下へスワイプで逆回転' };
+// 投球ガイド：説明・キャンセル範囲などの補助表示（既定ON、設定は保存）
+let guideOn = true;
+try { guideOn = localStorage.getItem('sb-guide') !== '0'; } catch (e) {}
+const guideChk = $('guideChk').firstElementChild;
+function applyGuide() { guideChk.checked = guideOn; document.body.classList.toggle('noguide', !guideOn); }
+applyGuide();
+guideChk.addEventListener('change', () => { guideOn = guideChk.checked; try { localStorage.setItem('sb-guide', guideOn ? '1' : '0'); } catch (e) {} applyGuide(); });
+let toastT = 0;
+function toast(t, ms) { // 操作の結果を一時的に知らせる（表示領域は確保しない）
+  const el = $('toast'); el.firstChild.textContent = t; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms || 1500);
+}
+const PULL_FULL = () => innerHeight * 0.17; // これだけ引くと溜め100%
+function showCtrl() {
+  $('ctrl').lastChild.textContent = ctrl === 'back' ? 'バックスイング' : 'スワイプ';
+  hint.textContent = HINTS[ctrl];
+}
+function setHint(t, ms) {
+  if (!guideOn) { toast(t, ms ? Math.min(ms, 1800) : 1500); return; }
+  hint.textContent = t; hint.style.opacity = 1; if (ms) setTimeout(() => { if (game.state === 'aim') hint.textContent = HINTS[ctrl]; }, ms);
+}
+const toLaneX = cx => Math.max(-0.42, Math.min(0.42, (cx / innerWidth - 0.5) * 1.4));
+stage.addEventListener('pointerdown', e => {
+  if (game.state !== 'aim' || lock) return;
+  stage.setPointerCapture(e.pointerId);
+  pts = [[e.clientX, e.clientY, e.timeStamp]];
+  hint.style.opacity = 0;
+  game.placeBall(toLaneX(e.clientX));
+});
+stage.addEventListener('pointermove', e => {
+  if (!pts) return;
+  const ev = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const c of ev) pts.push([c.clientX, c.clientY, c.timeStamp || e.timeStamp]);
+});
+stage.addEventListener('pointerup', e => { if (pts) { pts.push([e.clientX, e.clientY, e.timeStamp]); const p = pts; pts = null; ctrl === 'back' ? releaseBack(p) : release(p); } });
+stage.addEventListener('pointercancel', () => { pts = null; });
+
+function heading(a, b) { return Math.atan2(b[0] - a[0], a[1] - b[1]); }
+// 末尾 ms ミリ秒の指の速さ（画面の高さ/秒）
+function tailSpeed(p, ms) {
+  const e = p[p.length - 1]; let k = p.length - 1;
+  while (k > 0 && e[2] - p[k][2] < ms) k--;
+  const q = p[k], dt = Math.max(16, e[2] - q[2]);
+  return Math.hypot(e[0] - q[0], e[1] - q[1]) / dt * 1000 / innerHeight;
+}
+function turnOf(p) { // 前半と後半の向きの差（右回りが正）
+  if (p.length < 4) return 0;
+  const s = p[0], e = p[p.length - 1];
+  const i1 = Math.max(1, Math.floor(p.length * 0.4)), i2 = Math.min(p.length - 2, Math.floor(p.length * 0.7));
+  let t = heading(p[i2], e) - heading(s, p[i1]);
+  while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI;
+  return t;
+}
+// 指の曲がり→回転量。約8°までは「まっすぐ」とみなし、上限も控えめにする
+// （ボール工房で重心をずらすと、さらに曲がりやすくなるため）
+// ゆっくり振った腕は回転も少ない：速さに応じて回転量を減らす（時速29km以上でそのまま）
+function hookFrom(turn, speed) {
+  const a = Math.abs(turn) - 0.14;
+  if (a <= 0) return 0;
+  const sf = Math.max(0.3, Math.min(1, speed / 8));
+  return Math.sign(turn) * Math.min(14, a * 12) * sf;
+}
+function releaseBack(p) {
+  const s = p[0];
+  let low = 0; p.forEach((q, i) => { if (q[1] > p[low][1]) low = i; });
+  const pull = p[low][1] - s[1];
+  if (pull < 20) { if (p.length < 3 || Math.abs(p[p.length - 1][1] - s[1]) < 15) { hint.style.opacity = 1; return; } setHint('まず手前（下）に引いてください', 1800); return; }
+  const charge = Math.min(1, pull / PULL_FULL());
+  const fwd = p.slice(low), e = p[p.length - 1];
+  const swing = p[low][1] - e[1];
+  if (swing < Math.max(30, pull * 0.5)) { setHint('キャンセルしました（投げていません）', 2000); return; }
+  // 振り出す速さ：十分速ければ溜めた力がそのまま出る
+  const swingF = Math.max(0.15, Math.min(1, tailSpeed(fwd, 100) / 1.6));
+  const speed = Math.max(0.8, Math.min(12, (1.5 + 10 * charge) * swingF));
+  const angle = Math.max(-4, Math.min(4, heading(p[low], e) * 180 / Math.PI * 0.12));
+  const hook = hookFrom(turnOf(fwd), speed);
+  doThrow({ x: toLaneX(s[0]), speed, angle, hook, charge, swingF, ctrl: 'back' });
+}
+function release(p) {
+  const s = p[0], e = p[p.length - 1], H = innerHeight;
+  if (e[1] - s[1] >= 40) { releaseDown(p); return; }
+  if (s[1] - e[1] < 40) { hint.style.opacity = 1; return; } // 上方向に十分動いていない
+  // 速さ：最後の120ms
+  const tEnd = e[2]; let k = p.length - 1;
+  while (k > 0 && tEnd - p[k][2] < 120) k--;
+  const q = p[k], dt = Math.max(16, tEnd - q[2]);
+  const vNorm = Math.hypot(e[0] - q[0], e[1] - q[1]) / dt * 1000 / H;
+  const speed = Math.max(0.8, Math.min(12, vNorm * 2.6));
+  // 方向：始点→終点
+  const ang = heading(s, e) * 180 / Math.PI;
+  const angle = Math.max(-4, Math.min(4, ang * 0.12));
+  // 回転：前半と後半の向きの差
+  const i1 = Math.max(1, Math.floor(p.length * 0.4)), i2 = Math.floor(p.length * 0.7);
+  const hook = hookFrom(turnOf(p), speed);
+  doThrow({ x: toLaneX(s[0]), speed, angle, hook, ctrl: 'swipe' });
+}
+// スワイプ式：今離すと何になるか（'fwd' 通常回転 / 'rev' 逆回転 / 'none' 投げない）。release()・releaseDown() の条件と同じ
+function swipeVerdict(p) {
+  const s = p[0], e = p[p.length - 1], dx = e[0] - s[0], dy = e[1] - s[1];
+  if (dy >= 40) return Math.abs(Math.atan2(dx, dy) * 180 / Math.PI) > 75 ? 'none' : 'rev';
+  return -dy < 40 ? 'none' : 'fwd';
+}
+// 下向きスワイプ＝逆回転で前へ投げる。速さ＝指の速さ、逆回転の強さ＝スワイプの長さ
+const BACK_MAX = 120, BACK_FULL = 0.5; // 画面の高さの半分の長さで最大
+function releaseDown(p) {
+  const s = p[0], e = p[p.length - 1], dx = e[0] - s[0], dy = e[1] - s[1];
+  const ang = Math.atan2(dx, dy) * 180 / Math.PI; // 右が正
+  if (Math.abs(ang) > 75) { hint.style.opacity = 1; return; } // ほぼ真横は投げない
+  const speed = Math.max(0.8, Math.min(12, tailSpeed(p, 120) * 2.6));
+  const angle = Math.max(-4, Math.min(4, ang * 0.12));
+  const hook = hookFrom(turnOf(p.map(([x, y, t]) => [x, -y, t])), speed);
+  const back = Math.round(BACK_MAX * Math.min(1, Math.hypot(dx, dy) / innerHeight / BACK_FULL));
+  doThrow({ x: toLaneX(s[0]), speed, angle, hook, back, ctrl: 'swipe' });
+}
+let lastThrow = null;
+function doThrow(o) {
+  game.throwBall(o); lastThrow = o;
+  if (game.state !== 'rolling') { setHint('このボールは重すぎて投げられません（30kgまで）', 2500); return; }
+  o = { ...o, speed: game.shot.opts.speed };
+  const dir = Math.abs(o.hook) < 1 ? 'まっすぐ' : (o.hook > 0 ? '右' : '左') + 'フック ' + Math.abs(o.hook).toFixed(0);
+  const pw = o.charge !== undefined ? ` ・ 溜め ${Math.round(o.charge * 100)}% 振り ${Math.round(o.swingF * 100)}%` : '';
+  $('last').textContent = `時速 ${(o.speed * 3.6).toFixed(0)}km ・ ${dir}${o.back ? ' ・ 逆回転 ' + o.back : ''}${pw}`;
+  hint.style.opacity = 0;
+  fadeTrail = 1;
+}
+
+// ---------- ボタン ----------
+const MODES = ['gutter', 'bumper', 'pinball'], MODE_LABEL = { gutter: 'ガーターあり', bumper: 'バンパー', pinball: 'ピンボール' };
+function showMode() {
+  $('gut').lastChild.textContent = MODE_LABEL[game.mode];
+  $('gut').className = 'mode-' + game.mode;
+  bumperMeshes.forEach((m, i) => {
+    m.visible = game.mode !== 'gutter';
+    const pb = game.mode === 'pinball';
+    m.material.color.set(pb ? (i ? 0x7fd4ff : 0xff5fa8) : (i ? 0x5ce0b8 : 0xff4b4b));
+    m.material.emissive.set(pb ? (i ? 0x2aa8ff : 0xff2f8a) : 0x000000);
+    m.material.emissiveIntensity = pb ? 0.9 : 0;
+  });
+}
+$('gut').onclick = () => {
+  if (game.state === 'rolling' || game.state === 'settling') return;
+  game.setMode(MODES[(MODES.indexOf(game.mode) + 1) % 3]);
+  showMode();
+};
+$('ctrl').onclick = () => {
+  ctrl = ctrl === 'back' ? 'swipe' : 'back';
+  try { localStorage.setItem('sb-ctrl', ctrl); } catch (e) {}
+  showCtrl();
+};
+showCtrl();
+function restart() { FX.cancel(); clearTimeout(nextTimer); endHold(false); game.newGame(); $('over').classList.remove('show'); lock = false; hint.style.opacity = 1; refresh(); }
+$('newg').onclick = restart; $('again').onclick = restart;
+showMode();
+
+// ---------- 開発者用：数値で試投 ----------
+let autoLeft = 0, autoLog = [];
+{
+  if (DEBUG) $('dbg').style.display = 'block';
+  // スコア表を2秒長押しで表示・非表示
+  let hold = 0, at = null;
+  const stop = () => { clearTimeout(hold); at = null; };
+  sheetEl.addEventListener('pointerdown', e => {
+    stop(); at = [e.clientX, e.clientY];
+    hold = setTimeout(() => { const d = $('dbg'); d.style.display = d.style.display === 'block' ? 'none' : 'block'; }, 2000);
+  });
+  sheetEl.addEventListener('pointermove', e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 20) stop(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) sheetEl.addEventListener(t, stop);
+  sheetEl.addEventListener('contextmenu', e => e.preventDefault());
+  $('dclose').onclick = () => { $('dbg').style.display = 'none'; };
+  $('dfx').onclick = e => {
+    const t = e.target.closest('[data-fx]'); if (!t || game.state !== 'aim' || lock) return;
+    const type = t.dataset.fx;
+    // 演出中はパネルを隠して、本番と同じ見え方にする
+    $('dbg').style.display = 'none';
+    FX.play([{ type, sub: type === 'PINBALL' ? 'バンパー ×7' : '' }], () => { $('dbg').style.display = 'block'; });
+  };
+  const read = () => ({ x: +$('dx').value, speed: +$('dv').value, angle: +$('da').value, hook: +$('dh').value, back: +$('db').value, ctrl: 'debug' });
+  $('dthrow').onclick = () => { if (game.state === 'aim' && !lock) doThrow(read()); };
+  $('dauto').onclick = () => { autoLeft = 10; autoLog = []; restart(); doThrow(read()); };
+}
+
+// ---------- ゲーム後の振り返り ----------
+const MODE_JA = { gutter: 'ガーターあり', bumper: 'バンパー', pinball: 'ピンボール' };
+const CTRL_JA = { back: 'バックスイング', swipe: 'スワイプ', debug: '数値試投' };
+const REASON_JA = { pit: '奥まで到達', stop: '途中で停止', return: '手前へ戻った', timeout: '時間切れ' };
+const ROLL_JA = ['1投目', '2投目', '3投目'];
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const hookJa = h => Math.abs(h) < 1 ? 'まっすぐ' : (h > 0 ? '右' : '左') + 'フック ' + Math.abs(h).toFixed(0);
+const posJa = x => Math.abs(x) < 0.02 ? '中央' : (x > 0 ? '右' : '左') + ' ' + Math.abs(x).toFixed(2) + 'm';
+function pinSvg(r) {
+  return `<svg class="pins" viewBox="0 0 64 52">` + PIN_SPOTS.map(([x, z], i) => {
+    const n = i + 1, cx = 32 + x / L.spacing * 13, cy = 44 - (L.head - z) / (L.spacing * 0.866) * 12.5;
+    const was = r.before.includes(n), left = r.after.includes(n);
+    const st = !was ? 'fill="none" stroke="#3a4470" stroke-dasharray="2 2"' : left ? 'fill="#f3f1ea" stroke="#f3f1ea"' : 'fill="#ff4b4b55" stroke="#ff4b4b"';
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" ${st} stroke-width="1.5"/>`;
+  }).join('') + '</svg>';
+}
+const waxPics = new Map();
+function waxPic(rle) { // 投げた時点のワックスを小さな絵にする（ピン側が上）
+  if (waxPics.has(rle)) return waxPics.get(rle);
+  const { Grid, GW, GH } = GAME.WAX, gr = new Grid(); let url = '';
+  if (gr.decode({ v: 1, gw: GW, gh: GH, rle })) {
+    const c = document.createElement('canvas'); c.width = GW; c.height = GH;
+    const g = c.getContext('2d'), im = g.createImageData(GW, GH), A = [0, 0.45, 0.7, 0.92];
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const o = ((GH - 1 - j) * GW + i) * 4; im.data[o] = 30; im.data[o + 1] = 160; im.data[o + 2] = 200; im.data[o + 3] = Math.round(A[gr.cells[j * GW + i]] * 255); }
+    g.putImageData(im, 0, 0); url = c.toDataURL('image/png');
+  }
+  waxPics.set(rle, url); return url;
+}
+function laneSvg(r) {
+  const W = 64, H = 230, X = x => 32 + x / 0.8 * 28, Y = z => 222 - (-z) / 19.4 * 210;
+  const hl = X(L.half) - X(0);
+  let g = `<svg class="lanepic" viewBox="0 0 ${W} ${H}"><rect x="${X(-0.8)}" y="${Y(-19.4)}" width="56" height="${Y(0) - Y(-19.4)}" fill="#2a3050" rx="3"/>`;
+  g += `<rect x="${32 - hl}" y="${Y(-19.4)}" width="${hl * 2}" height="${Y(0) - Y(-19.4)}" fill="#c9a77a"/>`;
+  g += `<rect x="${32 - hl}" y="${Y(L.oilEnd)}" width="${hl * 2}" height="${Y(0) - Y(L.oilEnd)}" fill="#e2c9a0"/>`;
+  if (r.waxMap) { const u = waxPic(r.waxMap); if (u) g += `<image href="${u}" x="${32 - hl}" y="${Y(-19.4)}" width="${hl * 2}" height="${Y(0) - Y(-19.4)}" preserveAspectRatio="none"/>`; }
+  if (r.mode !== 'gutter') { const c = r.mode === 'pinball' ? '#ff5fa8' : '#5ce0b8'; g += `<line x1="${32 - hl - 2}" y1="${Y(-18)}" x2="${32 - hl - 2}" y2="${Y(0)}" stroke="${c}" stroke-width="3"/><line x1="${32 + hl + 2}" y1="${Y(-18)}" x2="${32 + hl + 2}" y2="${Y(0)}" stroke="${c}" stroke-width="3"/>`; }
+  for (const [x, z] of PIN_SPOTS) g += `<circle cx="${X(x)}" cy="${Y(z)}" r="1.6" fill="#fff"/>`;
+  if (r.path.length > 1) {
+    const c2 = r.opts.back > 0 ? '#e0287d' : '#2a5bff';
+    g += `<polyline points="${r.path.map(([x, z]) => X(x).toFixed(1) + ',' + Y(z).toFixed(1)).join(' ')}" fill="none" stroke="${c2}" stroke-width="2.4" stroke-linejoin="round"/>`;
+    const e = r.path[r.path.length - 1];
+    g += `<circle cx="${X(e[0])}" cy="${Y(e[1])}" r="3" fill="${c2}"/>`;
+  }
+  return g + `<line x1="${X(-0.8)}" y1="${Y(0)}" x2="${X(0.8)}" y2="${Y(0)}" stroke="#111" stroke-width="1.5"/></svg>`;
+}
+function rollLines(r) {
+  const o = r.opts, L2 = [], bl = r.ball;
+  if (bl) L2.push(`ボール：${bl.name}（${bl.mass.toFixed(1)}kg・重心のずれ ${(Math.hypot(...bl.com) * 1000).toFixed(0)}mm）`);
+  L2.push(`${MODE_JA[r.mode]} ・ ${CTRL_JA[o.ctrl] || 'スワイプ'}`);
+  if (r.wax) L2.push(`ワックス 塗り面積${r.wax.pct}%（1回${r.wax.c1}% 2回${r.wax.c2}% 3回${r.wax.c3}%）`);
+  L2.push(`時速 ${(o.speed * 3.6).toFixed(0)}km ・ ${hookJa(o.hook)}${o.back ? ' ・ 逆回転 ' + o.back : ''}`);
+  if (o.charge !== undefined) L2.push(`溜め ${Math.round(o.charge * 100)}% ・ 振り ${Math.round(o.swingF * 100)}%`);
+  L2.push(`投げた位置 ${posJa(o.x)} ・ 角度 ${o.angle.toFixed(1)}°`);
+  const miss = r.reached || r.gutter ? '' : (r.reason === 'stop' || r.reason === 'timeout' ? ' ・ ピンに届かず' : ' ・ ピンに当たらず');
+  const ev = r.ev || {};
+  const res = r.gutter ? (ev.gutterAfter ? 'ピンに当たったあと、ガーターへ' : 'ガーター') : (REASON_JA[r.reason] || r.reason);
+  L2.push(`${res}${miss}`);
+  const evs = [];
+  if (ev.pinBounce) evs.push('ピンに跳ね返された');
+  if (ev.hops) evs.push(`跳ねた ${ev.hops}回（最高 ${(ev.hopMax * 100).toFixed(1)}cm）`);
+  if (ev.bumps) evs.push(`バンパー ${ev.bumps}回`);
+  if (ev.back > 0.3) evs.push(`逆走 ${ev.back.toFixed(1)}m`);
+  if (ev.skipped) evs.push('早送りした');
+  if (evs.length) L2.push(evs.join(' ・ '));
+  return L2;
+}
+function showFrame(f) {
+  $('osheet').innerHTML = sheetHTML(true, f);
+  const rs = game.log.filter(r => r.frame === f);
+  $('detail').innerHTML = `<h3>第${f + 1}フレーム</h3>` + rs.map(r => `<div class="roll">${laneSvg(r)}<div class="rinfo">
+    <div class="rhead">${ROLL_JA[r.roll]}　<b>${r.k}本</b>${r.marks.length ? ' <span class="mk">' + esc(r.marks.join(' ')) + '</span>' : ''}</div>
+    ${pinSvg(r)}<div class="rtxt">${rollLines(r).map(esc).join('<br>')}</div></div></div>`).join('') +
+    `<p class="legend">白＝残ったピン　赤＝この投球で倒したピン　線＝ボールの通り道（青、逆回転は桃色。横方向は拡大）${rs.some(r => r.waxMap) ? '　水色＝ワックス（濃いほど塗り回数が多い）' : ''}</p>`;
+}
+function logText() {
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const sheet = game.scoreSheet();
+  const lines = [`スワイプボウリング 記録 ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`, `合計 ${game.totalScore()}点`, ''];
+  // 使ったボールの設計（再現用）
+  const seen = new Map();
+  for (const r of game.log) { const dz = r.ball && r.ball.design; if (dz) { const k = JSON.stringify(dz); if (!seen.has(k)) seen.set(k, r.ball); } }
+  if (seen.size) {
+    lines.push('■使ったボール');
+    for (const b of seen.values()) {
+      const dz = b.design, c = b.com.map(v => v * 1000);
+      lines.push(` ${dz.name}: ${b.mass.toFixed(2)}kg ／ 重心 右${c[0].toFixed(1)} 上${c[1].toFixed(1)} 前${(-c[2]).toFixed(1)}mm ／ 外殻 ${dz.shell} g/cm³`);
+      if (skinOf(dz).type !== 'marble') lines.push(`   外観: ${skinDesc(dz)}`);
+      dz.cores.forEach((k, i) => lines.push(`   芯${i + 1}: ${BALL.SHAPES[k.shape].ja} 太さ${k.a}mm${BALL.SHAPES[k.shape].hasB ? ' 長さ' + k.b + 'mm' : ''} 密度${k.d} ／ 位置 右${k.x} 上${k.y} 前${k.f}mm ／ 傾き 前後${k.tf}° 左右${k.ts}°`));
+    }
+    lines.push('');
+  }
+  sheet.forEach((f, i) => {
+    lines.push(`■第${i + 1}フレーム ${f.marks.filter(Boolean).join(' ')}（累計 ${f.total ?? '-'}）`);
+    for (const r of game.log.filter(r => r.frame === i)) {
+      const c = r.cross, cx = [6, 12, 18].map(m => c[m] === null ? `${m}m:-` : `${m}m:${posJa(c[m])}`).join(' / ');
+      lines.push(` ${ROLL_JA[r.roll]}: ${r.k}本${r.marks.length ? ' ' + r.marks.join(' ') : ''} ／ ${rollLines(r).join(' ／ ')}`);
+      lines.push(`   立っていたピン: ${r.before.join(',') || 'なし'} → 残ったピン: ${r.after.join(',') || 'なし'}`);
+      lines.push(`   ボールの横位置: ${cx}`);
+    }
+  });
+  return lines.join('\n');
+}
+$('osheet').addEventListener('click', e => { const fr = e.target.closest('.fr'); if (fr) showFrame(+fr.dataset.f); });
+$('copy').onclick = async () => {
+  const t = logText();
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (e) {
+    try { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) {}
+  }
+  $('copied').textContent = ok ? 'コピーしました。そのまま貼り付けられます' : 'コピーできませんでした';
+};
+function showOver() {
+  $('final').textContent = game.totalScore();
+  $('copied').textContent = '';
+  $('detail').innerHTML = '';
+  $('osheet').innerHTML = sheetHTML(true, -1);
+  $('over').classList.add('show');
+  $('over').querySelector('.card').scrollTop = 0;
+}
+
+// ---------- 結果の処理 ----------
+let nextTimer = 0;
+// 結果の保持：指を離したら次の投球へ（押した指がそのまま投球になることはない）
+let holdFn = null, holdAt = 0, holdDown = false;
+function hold(fn) { holdFn = fn; holdAt = performance.now(); holdDown = false; $('tapNext').classList.add('show'); }
+function endHold(run) { const f = holdFn; holdFn = null; holdDown = false; $('tapNext').classList.remove('show'); if (run && f) f(); }
+stage.addEventListener('pointerdown', () => { if (holdFn) holdDown = true; });
+stage.addEventListener('pointerup', () => { if (holdFn && holdDown) { holdDown = false; if (performance.now() - holdAt > 400) endHold(true); } });
+stage.addEventListener('pointercancel', () => { holdDown = false; });
+function onResult(r) {
+  // 帰還したときは、表示から GUTTER を省く
+  const marks = r.marks.filter(m => !(r.welcome && m === 'GUTTER'));
+  const main = marks[0];
+  const sub = r.k === 10 && r.roll === 0 ? '' : `${r.k}本`;
+  refresh();
+  lock = true;
+  if (autoLeft > 0) {
+    autoLog.push(r.k); autoLeft--;
+    $('dbgOut').textContent = `倒した本数: ${autoLog.join(', ')}\n平均 ${(autoLog.reduce((a, b) => a + b, 0) / autoLog.length).toFixed(1)}`;
+  }
+  const auto = autoLeft > 0;
+  const done = () => {
+    game.tidy(); refresh();
+    lock = false;
+    if (game.over) showOver();
+    else hint.style.opacity = 1;
+    if (autoLeft > 0) {
+      if (game.over) { game.newGame(); $('over').classList.remove('show'); refresh(); }
+      // 毎回10本立てた状態で試す
+      game.rack(); game.roll = 0; doThrow(lastThrow);
+    }
+  };
+  const fxs = fxOn && !auto ? fxListFor(r) : [];
+  const holdIt = fxOn && !auto; // 演出ON：結果を見られるよう、タップするまで保持する（演出OFF・連続試投は従来どおり自動）
+  if (fxs.length) {
+    $('banner').style.opacity = 0;
+    FX.play(fxs, holdIt ? () => hold(done) : done);
+    return;
+  }
+  if (main) banner(main, sub + (marks.length > 1 ? '  ' + marks.slice(1).join(' ') : ''));
+  else banner(r.k === 0 ? 'MISS' : String(r.k), r.k === 0 ? '' : '本');
+  if (main === 'STOP') banner('STOP', 'ピンに届かず');
+  if (holdIt) { drawPinmap(); hold(done); return; } // 倒れたピンも次へ進むまでそのまま見せる
+  game.tidy(); drawPinmap();
+  nextTimer = setTimeout(done, auto ? 500 : 1700);
+}
+
+// ---------- カメラ ----------
+const camPos = new THREE.Vector3(0, 1.35, 2.7), camLook = new THREE.Vector3(0, 0, -12);
+const tPos = new THREE.Vector3(), tLook = new THREE.Vector3();
+// 画面上の位置の計算用（three.jsとは別に、数値だけで持つ）
+const nP = [0, 1.35, 2.7], nL = [0, 0, -12], nTP = [0, 1.35, 2.7], nTL = [0, 0, -12];
+const setTP = (x, y, z) => { tPos.set(x, y, z); nTP[0] = x; nTP[1] = y; nTP[2] = z; };
+const setTL = (x, y, z) => { tLook.set(x, y, z); nTL[0] = x; nTL[1] = y; nTL[2] = z; };
+function projY(pos, look, fovDeg, H, P) { // 点Pが画面の上から何pxの高さに映るか
+  let f = [look[0] - pos[0], look[1] - pos[1], look[2] - pos[2]]; const n = Math.hypot(f[0], f[1], f[2]); f = f.map(v => v / n);
+  let r = [-f[2], 0, f[0]]; const rn = Math.hypot(r[0], r[2]) || 1; r = [r[0] / rn, 0, r[2] / rn];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const d = [P[0] - pos[0], P[1] - pos[1], P[2] - pos[2]];
+  const dep = d[0] * f[0] + d[1] * f[1] + d[2] * f[2], up = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+  return (1 - up / (dep * Math.tan(fovDeg * Math.PI / 360))) / 2 * H;
+}
+// 待機中だけ、上部UIとピンの間隔を一定にするよう映像を上下にずらす（レーンの大きさ・入力は変えない）
+const AIM_GAP = 22;
+let aimShift = 0, uiBottom = 0;
+const topEl = $('top');
+// ガイドOFFでも、ONの時と同じ位置に映像を置く（説明文1行ぶん＝26pxを足して数える）
+const measureUI = () => { uiBottom = topEl.getBoundingClientRect().bottom + (document.body.classList.contains('noguide') ? 26 : 0); };
+try { new ResizeObserver(measureUI).observe(topEl); } catch (e) {}
+addEventListener('resize', measureUI); measureUI();
+window.__aim = () => ({ aimShift, uiBottom, pinTop: projY(nP, nL, camFov, innerHeight, [0, L.pinH, L.head - 0.9]) - aimShift, H: innerHeight });
+function updateAimShift(dt, active) {
+  let tgt = 0;
+  if (active) {
+    const t0 = projY(nP, nL, camFov, innerHeight, [0, L.pinH, L.head - 0.9]); // 一番奥のピンの頭
+    tgt = Math.max(-100, Math.min(80, t0 - (uiBottom + AIM_GAP)));
+    if (!Number.isFinite(tgt)) tgt = 0;
+  }
+  aimShift += (tgt - aimShift) * (1 - Math.exp(-dt * (active ? 4 : 8)));
+  if (Math.abs(aimShift - shiftApplied) > 0.02 || shiftApplied !== shiftApplied) {
+    shiftApplied = aimShift;
+    if (Math.abs(aimShift) > 0.05) camera.setViewOffset(innerWidth, innerHeight, 0, aimShift, innerWidth, innerHeight);
+    else camera.clearViewOffset();
+  }
+}
+// 圧縮ビューの視野角：ボール位置でのレーン幅を従来ビューと同じに保つ（＝入力の感覚を変えない）
+function fovCompact() {
+  const depth = (cx, cy, cz, lx, ly, lz) => { // ボール(0,0,0)までの前方距離
+    const fx = lx - cx, fy = ly - cy, fz = lz - cz, n = Math.hypot(fx, fy, fz);
+    return (-cx * fx - cy * fy - cz * fz) / n;
+  };
+  const r = depth(0, 1.35, 2.7, 0, 0, -12) / depth(0, 1.7, 5, 0, 0, -10);
+  return 2 * Math.atan(Math.tan(fovReal * Math.PI / 360) * r) * 180 / Math.PI;
+}
+function updateCamera(dt) {
+  let tFov = fovReal;
+  const b = game.ball;
+  const sh = game.shot;
+  const home = sh && ((game.state === 'rolling' && sh.retreat) || (game.state !== 'aim' && sh.welcome) || (lock && sh.welcome));
+  if (home) { // 逆走したら、投げた位置の視点へ戻す
+    setTP(game.ballX * 0.5, 1.35, 2.7); setTL(game.ballX * 0.2, 0, -12);
+  } else if (game.state === 'rolling' && b.active) {
+    const z = b.p[2];
+    setTP(b.p[0] * 0.4, 0.95, Math.max(z + 2.4, -14.6));
+    setTL(b.p[0] * 0.25, 0.1, Math.max(z - 6, -18.9));
+  } else if (game.state === 'settling' || lock) {
+    setTP(0, 0.9, -14.9); setTL(0, 0.15, -18.9);
+  } else if (viewMode === 'compact' && game.state === 'aim') { // 待機：少し引いて望遠（ボール付近の見え方は同じ、ピンが大きく見える）
+    setTP(game.ballX * 0.5, 1.7, 5); setTL(game.ballX * 0.2, 0, -10); tFov = fovCompact();
+  } else {
+    setTP(game.ballX * 0.5, 1.35, 2.7); setTL(game.ballX * 0.2, 0, -12);
+  }
+  const k = 1 - Math.exp(-dt * (game.state === 'rolling' && !home ? 6 : 3));
+  camPos.lerp(tPos, k); camLook.lerp(tLook, k);
+  for (let i = 0; i < 3; i++) { nP[i] += (nTP[i] - nP[i]) * k; nL[i] += (nTL[i] - nL[i]) * k; }
+  camFov += (tFov - camFov) * k;
+  if (Math.abs(camera.fov - camFov) > 0.005) { camera.fov = camFov; camera.updateProjectionMatrix(); }
+  camera.position.copy(camPos); camera.lookAt(camLook);
+  updateAimShift(dt, game.state === 'aim' && !lock && !home);
+}
+
+// ---------- 軌跡の表示 ----------
+let fadeTrail = 0, aimLift = 0;
+function drawTrail() {
+  tg.clearRect(0, 0, innerWidth, innerHeight);
+  const p = pts;
+  aimLift = 0;
+  if (p && ctrl === 'back') {
+    const s = p[0], cur = p[p.length - 1], F = PULL_FULL();
+    let maxY = s[1]; for (const q of p) maxY = Math.max(maxY, q[1]);
+    const charge = Math.min(1, (maxY - s[1]) / F);
+    aimLift = Math.max(0, Math.min(1, (cur[1] - s[1]) / F)); // 今の腕の高さ
+    // ゲージ
+    const gx = s[0] > innerWidth - 90 ? s[0] - 56 : s[0] + 44, gy = s[1], gh = F;
+    tg.fillStyle = 'rgba(0,0,0,.55)'; tg.beginPath(); tg.roundRect(gx - 4, gy - 4, 22, gh + 8, 8); tg.fill();
+    const col = `hsl(${150 - 150 * charge},85%,55%)`;
+    tg.fillStyle = col; tg.beginPath(); tg.roundRect(gx, gy, 14, gh * charge, 5); tg.fill();
+    tg.font = '800 15px "M PLUS Rounded 1c",sans-serif'; tg.textAlign = 'center';
+    tg.fillStyle = '#fff'; tg.fillText(`${Math.round(charge * 100)}%`, gx + 7, gy + gh + 24);
+    // 引いた線と、振り出しの軌跡
+    tg.lineCap = 'round'; tg.lineJoin = 'round';
+    tg.setLineDash([4, 8]); tg.strokeStyle = 'rgba(255,255,255,.5)'; tg.lineWidth = 3;
+    tg.beginPath(); tg.moveTo(s[0], s[1]); tg.lineTo(s[0], maxY); tg.stroke(); tg.setLineDash([]);
+    let low = 0; p.forEach((q, i) => { if (q[1] > p[low][1]) low = i; });
+    const fw = p.slice(low);
+    if (fw.length > 1) {
+      tg.strokeStyle = col; tg.lineWidth = 7;
+      tg.beginPath(); fw.forEach(([x, y], i) => i ? tg.lineTo(x, y) : tg.moveTo(x, y)); tg.stroke();
+    }
+    tg.fillStyle = '#fff'; tg.beginPath(); tg.arc(cur[0], cur[1], 9, 0, 7); tg.fill();
+    // 今離すとどうなるか
+    const pull = maxY - s[1], swing = p[low][1] - cur[1];
+    if (guideOn && pull >= 20) {
+      const cancel = swing < Math.max(30, pull * 0.5);
+      { // キャンセルの範囲：溜めた一番下から、この線までは投げない
+        const ly = p[low][1] - Math.max(30, pull * 0.5);
+        tg.fillStyle = cancel ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.05)'; tg.fillRect(0, ly, innerWidth, p[low][1] - ly);
+        tg.setLineDash([10, 8]); tg.lineWidth = 2; tg.strokeStyle = cancel ? 'rgba(255,255,255,.55)' : 'rgba(92,224,184,.75)';
+        tg.beginPath(); tg.moveTo(0, ly); tg.lineTo(innerWidth, ly); tg.stroke(); tg.setLineDash([]);
+        tg.font = '700 12px "M PLUS Rounded 1c",sans-serif'; tg.textAlign = gx > s[0] ? 'left' : 'right';
+        tg.fillStyle = 'rgba(255,255,255,.7)'; tg.fillText('この線より上まで振ると投球', gx > s[0] ? 10 : innerWidth - 10, ly + 16);
+      }
+      const t = cancel ? 'このまま離すとキャンセル' : '離すと投球';
+      tg.font = '800 14px "M PLUS Rounded 1c",sans-serif';
+      const tw = tg.measureText(t).width + 20, side = gx > s[0] ? -1 : 1, tx = Math.min(Math.max(cur[0] + side * (tw / 2 - 14), tw / 2 + 6), innerWidth - tw / 2 - 6), ty = Math.min(cur[1] - 42, innerHeight - 150);
+      tg.fillStyle = cancel ? 'rgba(0,0,0,.7)' : 'rgba(92,224,184,.9)';
+      tg.beginPath(); tg.roundRect(tx - tw / 2, ty - 15, tw, 28, 14); tg.fill();
+      tg.fillStyle = cancel ? '#fff' : '#0d1222'; tg.textAlign = 'center'; tg.fillText(t, tx, ty + 5);
+    }
+    return;
+  }
+  if (p && p.length > 1) {
+    const s0 = p[0], c0 = p[p.length - 1];
+    if (guideOn && Math.hypot(c0[0] - s0[0], c0[1] - s0[1]) > 8) { // 少し動いたら、キャンセルの帯を出す（上下40px以内で離すと投げない）
+      const B = 40, inside = Math.abs(c0[1] - s0[1]) < B;
+      tg.fillStyle = inside ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.05)'; tg.fillRect(0, s0[1] - B, innerWidth, B * 2);
+      tg.setLineDash([10, 8]); tg.lineWidth = 2;
+      tg.strokeStyle = 'rgba(92,224,184,.6)'; tg.beginPath(); tg.moveTo(0, s0[1] - B); tg.lineTo(innerWidth, s0[1] - B); tg.stroke();
+      tg.strokeStyle = 'rgba(255,95,168,.6)'; tg.beginPath(); tg.moveTo(0, s0[1] + B); tg.lineTo(innerWidth, s0[1] + B); tg.stroke();
+      tg.setLineDash([]);
+      if (inside) {
+        const t = 'この帯の中で離すとキャンセル', cx = c0[0] > innerWidth / 2 ? innerWidth * 0.25 : innerWidth * 0.75;
+        tg.font = '800 13px "M PLUS Rounded 1c",sans-serif'; const tw = tg.measureText(t).width + 20;
+        tg.fillStyle = 'rgba(0,0,0,.65)'; tg.beginPath(); tg.roundRect(Math.min(Math.max(cx - tw / 2, 6), innerWidth - tw - 6), s0[1] - 14, tw, 28, 14); tg.fill();
+        tg.fillStyle = '#fff'; tg.textAlign = 'center'; tg.fillText(t, Math.min(Math.max(cx, tw / 2 + 6), innerWidth - tw / 2 - 6), s0[1] + 5);
+      }
+    }
+    tg.lineCap = 'round'; tg.lineJoin = 'round';
+    // 今離したらどうなるか：緑＝通常回転、桃＝逆回転、白＝キャンセル（投げない）。判定は release() と同じ
+    const v = swipeVerdict(p);
+    if (v === 'none') { tg.strokeStyle = 'rgba(0,0,0,.35)'; tg.lineWidth = 10; tg.beginPath(); p.forEach(([x, y], i) => i ? tg.lineTo(x, y) : tg.moveTo(x, y)); tg.stroke(); }
+    tg.strokeStyle = v === 'rev' ? 'rgba(255,95,168,.9)' : v === 'none' ? 'rgba(255,255,255,.95)' : 'rgba(92,224,184,.85)'; tg.lineWidth = 6;
+    tg.beginPath(); p.forEach(([x, y], i) => i ? tg.lineTo(x, y) : tg.moveTo(x, y)); tg.stroke();
+  }
+}
+
+// ---------- ループ ----------
+const STEP = 1 / 240;
+let acc = 0, prev = performance.now(), pinTick = 0;
+let ff = 0, ffShot = null; // 0=通常, 1=8倍速, 2=結果まで（描画を省く）
+function showSkip() {
+  const sh = game.shot;
+  if (sh !== ffShot) { ffShot = sh; ff = 0; }
+  const on = !!sh && sh.retreat && (game.state === 'rolling' || game.state === 'settling');
+  $('skip').classList.toggle('show', on && ff < 2);
+  const label = ff === 0 ? '▶▶ スキップ（8倍速）' : '⏭ 結果まで';
+  if ($('skip').textContent !== label) $('skip').textContent = label;
+}
+$('skip').onclick = () => {
+  if (!game.shot || game.state === 'aim') return;
+  ff = Math.min(2, ff + 1); game.shot.skipped = true;
+  if (ff === 2) $('status').textContent = '早送り中…';
+  showSkip();
+};
+// 物理を1コマ進める。刻み幅はいつも同じなので、早送りしても結果は変わらない
+function advance() {
+  const r = game.step(STEP);
+  if (!r) return false;
+  r.mode = game.shot.mode; ff = 0; onResult(r); acc = 0;
+  return true;
+}
+function frame(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+  showSkip();
+  if (game.state === 'rolling' || game.state === 'settling') {
+    if (ff === 2) { // 約30ミリ秒ずつ分けて計算し、画面を固めない
+      const t0 = performance.now(); let done = false;
+      while (!done && performance.now() - t0 < 30) for (let i = 0; i < 24 && !done; i++) done = advance();
+      if (!done) { requestAnimationFrame(frame); return; }
+    } else {
+      const speed = ff === 1 ? 8 : 1, max = 14 * speed;
+      acc += dt * speed; let n = 0;
+      while (acc >= STEP && n < max) { acc -= STEP; n++; if (advance()) break; }
+      if (n >= max) acc = 0;
+      if (++pinTick % 6 === 0) drawPinmap();
+    }
+  } else acc = 0;
+  // 物体の位置を反映
+  const b = game.ball;
+  ballOuter.visible = b.active;
+  // バックスイング中は、腕を振り上げるようにボールを後ろ上へ
+  const lift = game.state === 'aim' ? aimLift : 0;
+  ballOuter.position.set(b.p[0], b.p[1] + Math.sin(lift * Math.PI / 2) * 0.45, b.p[2] + lift * 0.7); ballOuter.quaternion.set(b.q.x, b.q.y, b.q.z, b.q.w);
+  game.pins.forEach((p, i) => {
+    const m = pinMeshes[i]; m.visible = p.active;
+    m.position.set(p.p[0], p.p[1], p.p[2]); m.quaternion.set(p.q.x, p.q.y, p.q.z, p.q.w);
+  });
+  const ready = game.state === 'aim' && !lock;
+  if (ready === document.body.classList.contains('thrown')) document.body.classList.toggle('thrown', !ready);
+  updateCamera(dt);
+  renderer.render(scene, camera);
+  drawTrail();
+  requestAnimationFrame(frame);
+}
+refresh();
+requestAnimationFrame(frame);
+// フォント読み込み後にテクスチャの文字を描き直す
+if (document.fonts) document.fonts.ready.then(() => redraws.forEach(f => f()));
+// ---------- ボール工房 ----------
+const MAX_CORES = 4;
+const shop = $('shop'), form = $('shopForm'), statsEl = $('shopStats');
+let design = BALL.clone(game.ball.design), selCore = 0;
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem('sb-balls') || '[]'); } catch (e) {}
+try { const cur = JSON.parse(localStorage.getItem('sb-cur') || 'null'); if (cur && Array.isArray(cur.cores)) { game.setBall(cur); design = BALL.clone(cur); } } catch (e) {}
+syncBallMesh();
+
+// 3Dプレビュー
+const sv = $('shopView');
+const r2 = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+r2.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+r2.outputColorSpace = THREE.SRGBColorSpace;
+sv.appendChild(r2.domElement);
+const s2 = new THREE.Scene();
+const cam2 = new THREE.PerspectiveCamera(38, 1, 0.01, 5);
+cam2.position.set(0, 0, 0.42); cam2.lookAt(0, 0, 0);
+s2.add(new THREE.HemisphereLight(0xffffff, 0x404060, 1.1));
+const l2 = new THREE.DirectionalLight(0xffffff, 1.6); l2.position.set(0.3, 0.6, 0.5); s2.add(l2);
+const pivot = new THREE.Group(); pivot.rotation.set(0.45, -0.7, 0); s2.add(pivot);
+const shellMat = new THREE.MeshStandardMaterial({ color: 0x9fb4ff, transparent: true, opacity: 0.14, depthWrite: false, roughness: 0.2 });
+const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(L.ballR, 48, 32), shellMat);
+pivot.add(shellMesh);
+const prevTex = canvasTex(512, 256, (g, w, h) => renderBall(g, w, h, design), true);
+const prevRedraw = redraws[redraws.length - 1];
+const prevMat = new THREE.MeshStandardMaterial({ map: prevTex, roughness: 0.3, metalness: 0.05 });
+const prevGhost = new THREE.MeshStandardMaterial({ map: prevTex, roughness: 0.3, metalness: 0.05, transparent: true, opacity: 0.5, depthWrite: false });
+let prevKey = '', skinView = false;
+function ensureSkin() { if (!design.skin) design.skin = { type: 'marble' }; return design.skin; }
+function drawSkinPreview() {
+  const k = JSON.stringify([design.color, design.skin]);
+  if (k !== prevKey) { prevKey = k; prevRedraw(); }
+  shellMesh.material = skinView ? prevMat : (skinOf(design).type !== 'marble' ? prevGhost : shellMat);
+  coreGrp.visible = !skinView;
+}
+const ringMat = new THREE.LineBasicMaterial({ color: 0x8d96b8, transparent: true, opacity: 0.55 });
+for (const ax of [0, 1, 2]) {
+  const pts = [];
+  for (let i = 0; i <= 64; i++) { const t = i / 64 * Math.PI * 2, c = Math.cos(t) * L.ballR, sn = Math.sin(t) * L.ballR; pts.push(ax === 0 ? new THREE.Vector3(0, c, sn) : ax === 1 ? new THREE.Vector3(c, 0, sn) : new THREE.Vector3(c, sn, 0)); }
+  pivot.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
+}
+// ピン方向の矢印と文字
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.03, 16), new THREE.MeshBasicMaterial({ color: 0x5ce0b8 }));
+arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, 0, -0.135); pivot.add(arrow);
+function labelSprite(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const g = c.getContext('2d'); g.font = '800 54px "M PLUS Rounded 1c",sans-serif'; g.textAlign = 'center'; g.fillStyle = color; g.fillText(text, 128, 66);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false })); sp.scale.set(0.06, 0.0225, 1); return sp;
+}
+const pinLabel = labelSprite('ピン側', '#5ce0b8'); pinLabel.position.set(0, 0.018, -0.165); pivot.add(pinLabel);
+const comMark = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff4b4b, depthTest: false }));
+comMark.renderOrder = 10; pivot.add(comMark);
+const ctrMark = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }));
+ctrMark.renderOrder = 10; pivot.add(ctrMark);
+const comLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xff4b4b, depthTest: false }));
+comLine.renderOrder = 10; pivot.add(comLine);
+let coreGrp = new THREE.Group(); pivot.add(coreGrp);
+
+// ドラッグで回す
+let drag = null;
+sv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; sv.setPointerCapture(e.pointerId); });
+sv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  pivot.rotation.y += (e.clientX - drag[0]) * 0.01;
+  pivot.rotation.x = Math.max(-1.5, Math.min(1.5, pivot.rotation.x + (e.clientY - drag[1]) * 0.01));
+  drag = [e.clientX, e.clientY];
+});
+sv.addEventListener('pointerup', () => { drag = null; });
+sv.addEventListener('pointercancel', () => { drag = null; });
+
+function sizeShop() {
+  const w = sv.clientWidth, h = sv.clientHeight;
+  if (!w || !h) return;
+  r2.setSize(w, h, false); cam2.aspect = w / h; cam2.updateProjectionMatrix();
+}
+addEventListener('resize', sizeShop);
+
+// ---------- 数値と表示 ----------
+let props = null, pending = false;
+function recompute() {
+  if (pending) return; pending = true;
+  requestAnimationFrame(() => { pending = false; props = BALL.compute(design); drawStats(); drawPreview(); });
+}
+const ZOOM = [0.42, 0.52, 0.65, 0.82, 1.02, 1.28];
+let zLevel = 0, zDist = 0.42, zTimer = 0;
+function zoomNeed() {
+  let r = L.ballR;
+  for (const c of design.cores) {
+    const ext = c.shape === 'sphere' ? c.a : Math.hypot(c.shape === 'box' ? c.a * 1.415 : c.a, c.b / 2);
+    r = Math.max(r, Math.hypot(c.x, c.y, c.f) / 1000 + ext / 1000);
+  }
+  const th = Math.tan(19 * Math.PI / 180),
+    asp = (sv.clientWidth || 1) / Math.max(1, sv.clientHeight || 1), half = Math.atan(Math.min(th, th * asp));
+  const need = r * 1.08 / Math.sin(half);
+  let k = 0; while (k < ZOOM.length - 1 && ZOOM[k] < need) k++;
+  return k;
+}
+function updateZoom(snap) {
+  const n = zoomNeed(); clearTimeout(zTimer);
+  if (snap) { zLevel = n; zDist = ZOOM[n]; return; }
+  if (n > zLevel) zLevel = n;                                        // はみ出すときは、すぐ引く
+  else if (n < zLevel) zTimer = setTimeout(() => { zLevel = zoomNeed(); }, 900); // 戻すのは、操作が止まってから
+}
+function drawPreview() {
+  pivot.remove(coreGrp); coreGrp = buildCores(design, selCore, 0.92, pivot, true); pivot.add(coreGrp);
+  drawSkinPreview();
+  shellMat.color.set(BALL.COLORS[design.color || 0]);
+  shellMat.opacity = 0.1 + Math.min(0.25, design.shell * 0.08);
+  updateZoom(false);
+  const c = props.com;
+  comMark.position.set(c[0], c[1], c[2]);
+  comLine.geometry.setFromPoints([new THREE.Vector3(), new THREE.Vector3(c[0], c[1], c[2])]);
+}
+const dirJa = (v, pos, neg) => Math.abs(v) < 0.5 ? '' : `${v > 0 ? pos : neg}${Math.abs(v).toFixed(0)}`;
+function drawStats() {
+  const p = props, c = p.com.map(v => v * 1000), off = Math.hypot(...c);
+  const I = p.principal.map(v => v * 1e4).sort((a, b) => b - a);
+  const spread = (I[0] - I[2]) / I[0] * 100;
+  const dir = [dirJa(c[0], '右', '左'), dirJa(c[1], '上', '下'), dirJa(-c[2], '前', '後')].filter(Boolean).join(' ');
+  const heavy = p.mass > 30;
+  statsEl.innerHTML = `
+    <div class="st"><span>総重量</span><b class="${heavy ? 'warn' : ''}">${p.mass.toFixed(2)}<small>kg</small></b></div>
+    <div class="st"><span>重心のずれ</span><b>${off.toFixed(1)}<small>mm</small></b><i>${dir || '中心'}</i></div>
+    <div class="st"><span>慣性 大/小</span><b>${I[0].toFixed(0)}/${I[2].toFixed(0)}</b><i>kg·cm² 差${spread.toFixed(0)}%</i></div>
+    <div class="st"><span>投げる速さ</span><b>×${BALL.speedFactor(p.mass).toFixed(2)}</b></div>`;
+  const warns = [];
+  if (heavy) warns.push('30kgを超えると投げられません');
+  const outs = p.outside.map((o, i) => o ? i + 1 : 0).filter(Boolean);
+  if (outs.length) warns.push(`芯${outs.join('・')}は外殻からはみ出しています（はみ出た部分は計算に入りません）`);
+  $('shopWarn').innerHTML = warns.map(w => `<p>${w}</p>`).join('');
+  $('shopUse').disabled = heavy;
+}
+
+// ---------- 入力欄 ----------
+const fmt = { shell: v => (+v).toFixed(2) + ' g/cm³', a: v => v + ' mm', b: v => v + ' mm', d: v => (+v < 1 ? (+v).toFixed(2) : (+v).toFixed(1)) + ' g/cm³', x: v => v + ' mm', y: v => v + ' mm', f: v => v + ' mm', tf: v => v + '°', ts: v => v + '°' };
+// 横の操作だと分かるまで数値は変えない自前のつまみ操作（縦に動かしたらスクロール）。input は値の入れ物と見た目用
+function slHTML(a) {
+  const f = (a.val - a.min) / (a.max - a.min);
+  return `<div class="sl"><span class="sl-h"><span>${a.label}</span><output id="${a.out}">${a.txt}</output></span>
+    <span class="sl-row">${a.l || a.r ? `<span class="sl-e l">${a.l || ''}</span>` : ''}<span class="sl-t${a.zero ? ' z' : ''}" style="--f:${f}"><input type="range" ${a.attr} aria-label="${a.label}" min="${a.min}" max="${a.max}" step="${a.step}" value="${a.val}"></span>${a.l || a.r ? `<span class="sl-e r">${a.r || ''}</span>` : ''}</span>${a.note ? `<span class="sl-n">${a.note}</span>` : ''}</div>`;
+}
+function slider(key, label, min, max, step, val, note, o = {}) {
+  return slHTML({ attr: `data-k="${key}"`, out: 'o-' + key, txt: fmt[key](val), label, min, max, step, val, note, ...o });
+}
+const SK_TEXT = { stripe: 'しまの細かさ', dot: '水玉の大きさ', star: '星の大きさ', text: '文字の大きさ', billiard: '番号円の大きさ' };
+function skinForm(d) {
+  const s = skinOf(d), t = s.type, sz = s.size == null ? 0.5 : s.size;
+  let h = `<div class="sec"><h3>外観</h3><div class="chips">${SKINS.map(([k, n]) => `<button data-act="skin" data-s="${k}" class="${t === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (['stripe', 'dot', 'star', 'text'].includes(t)) h += `<div class="sw">${PCOL.map((c, i) => `<button data-act="pcolor" data-i="${i}" class="swc${(s.c2 || PCOL[0]) === c ? ' on' : ''}" style="background:${c}" aria-label="模様の色${i + 1}"></button>`).join('')}</div>`;
+  if (SK_TEXT[t]) h += slHTML({ attr: 'data-sk="size"', out: 'o-s-size', txt: Math.round(sz * 100) + '%', label: SK_TEXT[t], min: 0, max: 1, step: 0.01, val: sz });
+  if (t === 'text') h += `<input id="skText" class="txt" maxlength="8" placeholder="1〜8文字" value="${esc(s.text || '')}"><label class="chk"><input type="checkbox" id="skVert" ${s.vert ? 'checked' : ''}> 縦書き</label>`;
+  if (t === 'billiard') h += `<input id="skText" class="txt" maxlength="2" placeholder="番号（2文字まで）" value="${esc(s.text == null ? '8' : s.text)}">`;
+  if (['star', 'text', 'billiard'].includes(t)) {
+    const lo = s.lon == null ? 0.75 : s.lon, la = s.lat || 0;
+    h += slHTML({ attr: 'data-sk="lon"', out: 'o-s-lon', txt: Math.round(lo * 360) + '°', label: '左右の向き', min: 0, max: 1, step: 0.005, val: lo })
+      + slHTML({ attr: 'data-sk="lat"', out: 'o-s-lat', txt: Math.round(la) + '°', label: '上下の位置', min: -75, max: 75, step: 1, val: la, zero: true });
+  }
+  if (SPORT_BASE[t]) h += '<p class="sl-n">スポーツボールの色は固定です。重さや重心は変わりません</p>';
+  if (t !== 'marble') h += `<label class="chk"><input type="checkbox" id="skView" ${skinView ? 'checked' : ''}> 外観だけを不透明で見る（中身は隠れます）</label>`;
+  return h + '</div>';
+}
+function drawForm() {
+  const d = design, c = d.cores[selCore];
+  let h = `<div class="sec"><h3>名前と地色</h3>
+    <input id="shopName" class="txt" maxlength="20" value="${esc(d.name)}">
+    <div class="sw">${BALL.COLORS.map((col, i) => `<button data-act="color" data-i="${i}" class="swc${(d.color || 0) === i ? ' on' : ''}${SPORT_BASE[skinOf(d).type] ? ' dim' : ''}" style="background:${col}" aria-label="色${i + 1}"></button>`).join('')}</div></div>
+    ${skinForm(d)}
+    <div class="sec"><h3>外殻</h3>${slider('shell', '密度', 0.05, 3, 0.01, d.shell, '標準ボールは1.27。芯のない部分はすべてこの密度です', { l: '軽い', r: '重い' })}</div>
+    <div class="sec"><h3>芯</h3><div class="tabs">${d.cores.map((_, i) => `<button data-act="sel" data-i="${i}" class="${i === selCore ? 'on' : ''}">芯${i + 1}</button>`).join('')}
+    ${d.cores.length < MAX_CORES ? '<button data-act="add" class="add">＋芯を足す</button>' : ''}</div>`;
+  if (!c) h += `<p class="empty">芯がありません。芯を足すと、重さのかたよりを作れます。</p>`;
+  else {
+    const hasB = BALL.SHAPES[c.shape].hasB;
+    h += `<div class="chips">${Object.entries(BALL.SHAPES).map(([k, v]) => `<button data-act="shape" data-s="${k}" class="${c.shape === k ? 'on' : ''}">${v.ja}</button>`).join('')}</div>
+      ${slider('a', c.shape === 'box' ? '幅（半分）' : '太さ（半径）', 5, 100, 1, c.a, '', c.shape === 'box' ? { l: '狭い', r: '広い' } : { l: '細い', r: '太い' })}
+      ${hasB ? slider('b', '長さ', 10, 217, 1, c.b, '', { l: '短い', r: '長い' }) : ''}
+      ${slider('d', '密度', 0.1, 20, 0.1, c.d, '木0.6 ・ 樹脂1.2 ・ 鉄7.8 ・ 鉛11.3 ・ タングステン19.3', { l: '軽い', r: '重い' })}
+      ${slider('x', '左右の位置', -100, 100, 1, c.x, '', { l: '左', r: '右', zero: true })}
+      ${slider('y', '上下の位置', -100, 100, 1, c.y, '', { l: '下', r: '上', zero: true })}
+      ${slider('f', '前後の位置', -100, 100, 1, c.f, '', { l: '手前', r: 'ピン側', zero: true })}
+      ${hasB || c.shape === 'box' ? slider('tf', '前後の傾き', -90, 90, 1, c.tf, '上の端が動く向き', { l: '手前へ', r: 'ピン側へ', zero: true }) + slider('ts', '左右の傾き', -90, 90, 1, c.ts, '上の端が動く向き', { l: '左へ', r: '右へ', zero: true }) : ''}
+      <p class="sl-n">芯が重なった部分は、番号の大きい芯の密度になります</p>
+      <button data-act="delcore" class="ghost">芯${selCore + 1}を取り除く</button>`;
+  }
+  h += `</div><div class="sec"><h3>保存したボール</h3>
+    <button data-act="save" class="ghost">「${esc(d.name)}」を保存</button>
+    <div class="mylist">${saved.length ? saved.map((b, i) => `<div class="my"><button data-act="load" data-i="${i}" class="myb"><i style="background:${skinBase(b)}"></i>${esc(b.name)}</button><button data-act="delsaved" data-i="${i}" class="x" aria-label="削除">×</button></div>`).join('') : '<p class="empty">まだありません</p>'}</div></div>
+    <div class="sec"><label class="chk"><input type="checkbox" id="xray" ${xray ? 'checked' : ''}> 投げたボールの中身を透かして見る</label></div>`;
+  form.innerHTML = h;
+}
+$('shopPresets').innerHTML = BALL.PRESETS.map((p, i) => `<button data-act="preset" data-i="${i}">${esc(p.name)}</button>`).join('');
+
+function onAct(e) {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  const i = +t.dataset.i, act = t.dataset.act;
+  if (act === 'ptoggle') { const o = t.getAttribute('aria-expanded') !== 'true'; t.setAttribute('aria-expanded', o); $('shopPresets').hidden = !o; return; }
+  if (act === 'preset') { design = BALL.clone(BALL.PRESETS[i]); selCore = 0; skinView = false; $('presetTgl').setAttribute('aria-expanded', 'false'); $('shopPresets').hidden = true; }
+  else if (act === 'color') design.color = i;
+  else if (act === 'skin') {
+    const ty = t.dataset.s;
+    if (ty === 'marble') delete design.skin;
+    else { const k = ensureSkin(); if (k.type !== ty) { k.type = ty; if (ty === 'text') k.text = '魂'; if (ty === 'billiard') k.text = '8'; delete k.size; delete k.lon; delete k.lat; } }
+  }
+  else if (act === 'pcolor') ensureSkin().c2 = PCOL[i];
+  else if (act === 'sel') selCore = i;
+  else if (act === 'add') { design.cores.push(BALL.core('sphere', 30, 80, 7.8)); selCore = design.cores.length - 1; }
+  else if (act === 'delcore') { design.cores.splice(selCore, 1); selCore = Math.max(0, selCore - 1); }
+  else if (act === 'shape') { const c = design.cores[selCore]; c.shape = t.dataset.s; if (!c.b) c.b = 80; }
+  else if (act === 'save') {
+    const k = saved.findIndex(b => b.name === design.name);
+    if (k >= 0) saved[k] = BALL.clone(design); else saved.unshift(BALL.clone(design));
+    saved = saved.slice(0, 20);
+    try { localStorage.setItem('sb-balls', JSON.stringify(saved)); } catch (err) {}
+    $('shopMsg').textContent = `「${design.name}」を保存しました`;
+  }
+  else if (act === 'load') { design = BALL.clone(saved[i]); selCore = 0; skinView = false; }
+  else if (act === 'delsaved') { saved.splice(i, 1); try { localStorage.setItem('sb-balls', JSON.stringify(saved)); } catch (err) {} }
+  else if (act === 'use') { useBall(); return; }
+  else if (act === 'close') { closeShop(); return; }
+  else return;
+  drawForm(); recompute();
+}
+shop.addEventListener('click', onAct);
+form.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'shopName') { design.name = t.value.trim() || '名なしのボール'; return; }
+  if (t.id === 'skText') { ensureSkin().text = Array.from(t.value).slice(0, skinOf(design).type === 'billiard' ? 2 : 8).join(''); drawSkinPreview(); return; }
+  if (t.dataset.sk) {
+    const key = t.dataset.sk, v = +t.value; ensureSkin()[key] = v;
+    $('o-s-' + key).textContent = key === 'size' ? Math.round(v * 100) + '%' : key === 'lon' ? Math.round(v * 360) + '°' : Math.round(v) + '°';
+    drawSkinPreview(); return;
+  }
+  const k = t.dataset.k; if (!k) return;
+  const v = +t.value;
+  if (k === 'shell') design.shell = v; else design.cores[selCore][k] = v;
+  $('o-' + k).textContent = fmt[k](v);
+  recompute();
+});
+let sd = null;
+form.addEventListener('pointerdown', e => {
+  const t = e.target.closest('.sl-t'); if (!t) return;
+  const inp = t.querySelector('input');
+  sd = { t, inp, id: e.pointerId, x: e.clientX, y: e.clientY, v0: +inp.value, on: false, tr: Math.max(1, inp.getBoundingClientRect().width - 30) };
+});
+form.addEventListener('pointermove', e => {
+  if (!sd || e.pointerId !== sd.id) return;
+  const dx = e.clientX - sd.x, dy = e.clientY - sd.y;
+  if (!sd.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 0.8) { sd = null; return; } // 縦：スクロール優先
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.6) { sd.on = true; sd.t.classList.add('on'); try { sd.t.setPointerCapture(e.pointerId); } catch (err) {} }
+    else return;
+  }
+  const i = sd.inp, min = +i.min, max = +i.max, step = +i.step, dec = (String(step).split('.')[1] || '').length;
+  let v = sd.v0 + dx / sd.tr * (max - min);
+  v = Math.min(max, Math.max(min, Math.round((v - min) / step) * step + min));
+  v = +v.toFixed(dec);
+  if (v !== +i.value) { i.value = v; sd.t.style.setProperty('--f', (v - min) / (max - min)); i.dispatchEvent(new Event('input', { bubbles: true })); }
+});
+const sdEnd = e => { if (sd && e.pointerId === sd.id) { sd.t.classList.remove('on'); sd = null; } };
+form.addEventListener('pointerup', sdEnd); form.addEventListener('pointercancel', sdEnd);
+form.addEventListener('change', e => {
+  if (e.target.id === 'xray') { xray = e.target.checked; try { localStorage.setItem('sb-xray', xray ? '1' : '0'); } catch (err) {} syncBallMesh(); }
+  if (e.target.id === 'shopName') drawForm();
+  if (e.target.id === 'skView') { skinView = e.target.checked; drawSkinPreview(); }
+  if (e.target.id === 'skVert') { ensureSkin().vert = e.target.checked; drawSkinPreview(); }
+});
+
+function openShop() {
+  if (game.state !== 'aim' || lock) return;
+  design = BALL.clone(game.ball.design); selCore = 0; skinView = false;
+  $('shopMsg').textContent = '';
+  shop.classList.add('show');
+  sizeShop(); drawForm(); recompute(); updateZoom(true);
+  $('presetTgl').setAttribute('aria-expanded', 'false'); $('shopPresets').hidden = true; $('shopForm').parentElement.scrollTop = 0;
+}
+window.__lab = { get design() { return design; }, get zLevel() { return zLevel; }, get zDist() { return zDist; }, ZOOM, recompute, get need() { return zoomNeed(); } };
+function closeShop() { shop.classList.remove('show'); }
+function useBall() {
+  if (BALL.compute(design).mass > 30) return;
+  game.setBall(design);
+  try { localStorage.setItem('sb-cur', JSON.stringify(design)); } catch (e) {}
+  syncBallMesh(); closeShop();
+  setHint(`「${design.name}」で投げます`, 2200);
+}
+$('ballBtn').onclick = openShop;
+
+// ---------- ワックス工房 ----------
+const waxEl = $('wax'), waxCv = $('waxCv');
+let wtool = 'wax', wgeo = null, wdpr = 1, wdown = null, wmask = null, wring = null;
+const WAX_CSS = { w: 0.32, base: [40, 170, 200] };
+function waxLayout() {
+  const cw = Math.min(760, waxCv.parentElement.clientWidth || 360), pad = 6;
+  const w = cw - pad - 16, h = Math.round(w / 2.7), gh = Math.round(h * 0.14), ch = h + 2 * gh;
+  wdpr = Math.min(3, window.devicePixelRatio || 1);
+  waxCv.style.height = ch + 'px'; waxCv.width = Math.round(cw * wdpr); waxCv.height = Math.round(ch * wdpr);
+  wgeo = { x0: pad, y0: gh, w, h, cw, ch, gh };
+}
+function waxRadius(tool) { const R = wgeo.h / 6; return tool === 'thin' ? R / 3 : R; } // 筆の太さ＝レーン幅の1/3、細い消しゴムはその1/3
+const WAX_ALPHA = [0, 0.36, 0.62, 0.88];
+function drawWax() {
+  if (!wgeo) return;
+  const g = waxCv.getContext('2d'), { x0, y0, w, h, cw, ch, gh } = wgeo, { GW, GH } = GAME.WAX;
+  g.setTransform(wdpr, 0, 0, wdpr, 0, 0); g.clearRect(0, 0, cw, ch);
+  g.fillStyle = '#7d6246'; g.fillRect(x0, 0, w, gh); g.fillRect(x0, y0 + h, w, gh);
+  g.fillStyle = '#e6c18c'; g.fillRect(x0, y0, w, h);
+  g.strokeStyle = 'rgba(120,80,40,.22)'; g.lineWidth = 1;
+  for (let i = 1; i < 39; i += 1) { const y = y0 + i * h / 39; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + w, y); g.stroke(); }
+  // オイル区間の目印（ファウルライン側 z=0 が左、ピン側が右）
+  const ox = x0 + w * (-L.oilEnd / -L.end);
+  g.fillStyle = 'rgba(255,140,40,.2)'; g.fillRect(x0, y0, ox - x0, h);
+  g.setLineDash([5, 4]); g.strokeStyle = '#d9731a'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(ox, y0); g.lineTo(ox, y0 + h); g.stroke(); g.setLineDash([]);
+  g.fillStyle = 'rgba(90,40,10,.75)'; g.font = '800 11px "M PLUS Rounded 1c",sans-serif'; g.textBaseline = 'top';
+  g.textAlign = 'left'; g.fillText('オイル', x0 + 8, y0 + 4); g.fillText('ドライ', ox + 8, y0 + 4);
+  // ワックス（マスごとの回数を、やわらかく拡大して重ねる）
+  const oc = drawWax.oc || (drawWax.oc = document.createElement('canvas')); oc.width = GH; oc.height = GW;
+  const og = oc.getContext('2d'), im = og.createImageData(GH, GW), c = game.wax.cells, [r, gg, b] = WAX_CSS.base;
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const o = (i * GH + j) * 4, v = c[j * GW + i]; im.data[o] = r; im.data[o + 1] = gg; im.data[o + 2] = b; im.data[o + 3] = Math.round(WAX_ALPHA[v] * 255); }
+  og.putImageData(im, 0, 0);
+  g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(oc, x0, y0, w, h); g.restore();
+  // ファウルライン・ピン
+  g.fillStyle = '#222'; g.fillRect(x0, y0, 3, h);
+  // ピンの位置の目印：レーンは縦横の縮尺が違う（長さを横に圧縮）ので、実寸では描かず、重ならない小さな点で示す
+  const pm = Math.max(2.2, w * 0.0065);
+  for (const [px, pz] of PIN_SPOTS) {
+    g.beginPath(); g.arc(x0 + (-pz / -L.end) * w, y0 + (px + L.half) / (2 * L.half) * h, pm, 0, 7);
+    g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1; g.strokeStyle = '#8a8a8a'; g.stroke();
+  }
+  if (wring) { g.beginPath(); g.arc(wring[0], wring[1], waxRadius(wdown ? wdown.tool : wtool), 0, 7); g.lineWidth = 2; g.strokeStyle = wdown && wdown.tool !== 'wax' ? '#ff6b6b' : '#fff'; g.stroke(); }
+  const s = game.wax.n ? game.wax.summary() : null;
+  $('waxStat').textContent = s ? `塗り面積 ${s.pct}%（1回 ${s.c1}% ・ 2回 ${s.c2}% ・ 3回 ${s.c3}%）` : 'まだ塗っていません（標準のレーン）';
+}
+function waxPos(e) { const r = waxCv.getBoundingClientRect(); return [(e.clientX - r.left) * (wgeo.cw / r.width), (e.clientY - r.top) * (wgeo.ch / r.height)]; }
+function waxStroke(e, first) {
+  const p = waxPos(e), a = first ? p : wdown.last;
+  game.wax.paint(wgeo, a, p, waxRadius(wdown.tool), wdown.tool === 'wax' ? 'wax' : 'erase', wmask);
+  wdown.last = p; wring = p; drawWax();
+}
+waxCv.addEventListener('pointerdown', e => {
+  if (!wgeo || wdown) return; e.preventDefault();
+  try { waxCv.setPointerCapture(e.pointerId); } catch (err) {}
+  wdown = { id: e.pointerId, tool: wtool, last: null }; wmask = new Uint8Array(GAME.WAX.GW * GAME.WAX.GH);
+  waxStroke(e, true);
+});
+waxCv.addEventListener('pointermove', e => { if (wdown && e.pointerId === wdown.id) { e.preventDefault(); waxStroke(e, false); } });
+function waxEnd(e) { if (!wdown || e.pointerId !== wdown.id) return; wdown = null; wmask = null; wring = null; saveWax(); drawWax(); }
+waxCv.addEventListener('pointerup', waxEnd); waxCv.addEventListener('pointercancel', waxEnd);
+function openWax() {
+  if (game.state !== 'aim' || lock) return;
+  waxEl.classList.add('show'); waxLayout(); drawWax();
+}
+function closeWax() {
+  wdown = null; wring = null; waxEl.classList.remove('show'); saveWax(); updateWaxTex(); syncWaxBtn();
+  const n = game.wax.n; setHint(n ? `ワックス ${game.wax.summary().pct}% で投げます` : '標準のレーンで投げます', 2200);
+}
+waxEl.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.tool) { wtool = t.dataset.tool; waxEl.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b === t)); return; }
+  const a = t.dataset.wact;
+  if (a === 'all') { game.wax.addAll(); saveWax(); drawWax(); }
+  else if (a === 'clear') { game.wax.clear(); saveWax(); drawWax(); }
+  else if (a === 'done') closeWax();
+});
+$('waxBtn').onclick = openWax;
+document.querySelectorAll('.lab').forEach(l => l.addEventListener('click', e => { if (!e.target.closest('button')) $(l.dataset.for).click(); }));
+addEventListener('resize', () => { if (waxEl.classList.contains('show')) { waxLayout(); drawWax(); } });
+window.__wax = { grid: game.wax, open: openWax, close: closeWax, geo: () => wgeo, radius: waxRadius, update: updateWaxTex };
+(function shopLoop() {
+  if (shop.classList.contains('show')) { if (!drag) pivot.rotation.y += 0.003; zDist += (ZOOM[zLevel] - zDist) * 0.14; cam2.position.z = zDist; r2.render(s2, cam2); }
+  requestAnimationFrame(shopLoop);
+})();
+window.__openShop = openShop;
+
+window.__game = game; window.__showOver = showOver; window.__renderBall = renderBall; window.__crashBall = crashBallImg; window.__skins = SKIN_IDS;
+}
+
+</script>
+</body>
+</html>
