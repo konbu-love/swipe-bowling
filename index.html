@@ -1970,6 +1970,7 @@ let autoLeft = 0, autoLog = [];
   const stop = () => { clearTimeout(hold); at = null; };
   sheetEl.addEventListener('pointerdown', e => {
     stop(); at = [e.clientX, e.clientY];
+    if (!DEBUG) return; // 公開版：URLに debug が付いた時だけ長押しで開閉できる
     hold = setTimeout(() => { const d = $('dbg'); d.style.display = d.style.display === 'block' ? 'none' : 'block'; }, 2000);
   });
   sheetEl.addEventListener('pointermove', e => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 20) stop(); });
